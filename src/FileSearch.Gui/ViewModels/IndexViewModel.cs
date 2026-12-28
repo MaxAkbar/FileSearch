@@ -41,7 +41,9 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
 
     private string? _pendingStatsRoot;
     private bool _isIndexingOperationActive;
+    private bool _disposed;
     private bool _resumeIndexingAfterCompaction;
+    private readonly CancellationTokenSource _indexingLifetime = new();
     private CancellationTokenSource? _workerStatusCts;
     private bool _usingBackgroundIndexer;
     private IndexingStatus _lastIndexingStatus;
@@ -113,6 +115,14 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
     public ObservableCollection<IndexValidationDriftInfo> SelectedIndexValidationDrift { get; } = new();
 
     [ObservableProperty] private bool _isIndexing;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddCurrentFolderToIndexCommand), nameof(BuildOrRefreshIndexCommand),
+        nameof(RebuildSelectedIndexCommand), nameof(RebuildSelectedHealthRootCommand),
+        nameof(RebuildSelectedSemanticIndexCommand), nameof(ValidateSelectedIndexCommand),
+        nameof(ClearIndexForCurrentFolderCommand), nameof(RemoveSelectedIndexCommand),
+        nameof(PauseBackgroundIndexingCommand), nameof(ResumeBackgroundIndexingCommand),
+        nameof(CompactIndexDatabaseCommand))]
+    private bool _waitingForIndexerShutdown;
     [ObservableProperty] private bool _isIndexingPaused;
     [ObservableProperty] private int _indexQueueLength;
     [ObservableProperty] private string _activeIndexingRoot = string.Empty;
@@ -227,6 +237,12 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
 
     public async Task AddFolderToIndexAsync(string folder)
     {
+        if (WaitingForIndexerShutdown)
+        {
+            _status.Text = "Can't add folders until the background indexer stops.";
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
         {
             _status.Text = "Choose an existing folder before adding an index.";
@@ -257,6 +273,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
     }
 
     private bool CanAddCurrentFolderToIndex() =>
+        !WaitingForIndexerShutdown &&
         !string.IsNullOrWhiteSpace(_search.SearchPath) && Directory.Exists(_search.SearchPath) && !IsCurrentFolderIndexed;
 
     private bool CanBuildOrRefreshIndex() => CanAddCurrentFolderToIndex();
@@ -365,7 +382,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         _status.Text = "Index rebuild queued.";
     }
 
-    private bool CanRebuildSelectedIndex() => SelectedIndexedLocation is not null;
+    private bool CanRebuildSelectedIndex() => !WaitingForIndexerShutdown && SelectedIndexedLocation is not null;
 
     [RelayCommand(CanExecute = nameof(CanRebuildSelectedHealthRoot))]
     private async Task RebuildSelectedHealthRootAsync()
@@ -385,7 +402,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         await QueueSelectedRebuildAsync(location).ConfigureAwait(true);
     }
 
-    private bool CanRebuildSelectedHealthRoot() => SelectedIndexHealthRoot is not null;
+    private bool CanRebuildSelectedHealthRoot() => !WaitingForIndexerShutdown && SelectedIndexHealthRoot is not null;
 
     [RelayCommand(CanExecute = nameof(CanRefreshSelectedSemanticIndexStatus))]
     private async Task RefreshSelectedSemanticIndexStatusAsync()
@@ -439,6 +456,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
     }
 
     private bool CanRebuildSelectedSemanticIndex() =>
+        !WaitingForIndexerShutdown &&
         SelectedIndexedLocation is not null &&
         !IsRebuildingSemanticIndex;
 
@@ -506,6 +524,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
     }
 
     private bool CanValidateSelectedIndex() =>
+        !WaitingForIndexerShutdown &&
         SelectedIndexedLocation is not null &&
         !IsValidatingSelectedIndex &&
         !IsIndexing;
@@ -542,7 +561,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         }
     }
 
-    private bool CanClearIndexForCurrentFolder() => !string.IsNullOrWhiteSpace(_search.SearchPath);
+    private bool CanClearIndexForCurrentFolder() => !WaitingForIndexerShutdown && !string.IsNullOrWhiteSpace(_search.SearchPath);
 
     [RelayCommand(CanExecute = nameof(CanRemoveSelectedIndex))]
     private Task RemoveSelectedIndexAsync()
@@ -560,7 +579,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         return Task.CompletedTask;
     }
 
-    private bool CanRemoveSelectedIndex() => SelectedIndexedLocation is not null;
+    private bool CanRemoveSelectedIndex() => !WaitingForIndexerShutdown && SelectedIndexedLocation is not null;
 
     private async Task RemoveIndexStorageAsync(string root)
     {
@@ -598,7 +617,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         IsIndexingPaused = true;
     }
 
-    private bool CanPauseBackgroundIndexing() => !IsIndexingPaused;
+    private bool CanPauseBackgroundIndexing() => !WaitingForIndexerShutdown && !IsIndexingPaused;
 
     [RelayCommand(CanExecute = nameof(CanResumeBackgroundIndexing))]
     private async Task ResumeBackgroundIndexing()
@@ -611,7 +630,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         IsIndexingPaused = false;
     }
 
-    private bool CanResumeBackgroundIndexing() => IsIndexingPaused;
+    private bool CanResumeBackgroundIndexing() => !WaitingForIndexerShutdown && IsIndexingPaused;
 
     [RelayCommand]
     private void OpenIndexLocation()
@@ -635,6 +654,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
     }
 
     private bool CanCompactIndexDatabase() =>
+        !WaitingForIndexerShutdown &&
         IndexDatabaseExists &&
         IndexDatabaseIsCompatible &&
         !IsCompactingIndexDatabase &&
@@ -676,18 +696,36 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
 
     public async Task StartBackgroundIndexingAsync()
     {
+        var token = _indexingLifetime.Token;
+        try
+        {
+            await StartIndexingAsync(token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The window closed during startup.
+        }
+        catch (Exception ex)
+        {
+            _status.Text = $"Couldn't start indexing: {ex.Message}";
+        }
+    }
+
+    private async Task StartIndexingAsync(CancellationToken cancellationToken)
+    {
         if (UseBackgroundIndexerMode && _backgroundIndexer is not null)
         {
-            if (await _backgroundIndexer.EnsureRunningAsync(CancellationToken.None).ConfigureAwait(true))
+            if (await _backgroundIndexer.EnsureRunningAsync(cancellationToken).ConfigureAwait(true))
             {
                 _usingBackgroundIndexer = true;
                 await _backgroundIndexer.SetResourceProfileAsync(
                     _applicationSettings.IndexerResourceProfile,
-                    CancellationToken.None).ConfigureAwait(true);
+                    cancellationToken).ConfigureAwait(true);
                 await _backgroundIndexer.SetRuntimeOptionsAsync(
                     BuildRuntimeOptions(),
-                    CancellationToken.None).ConfigureAwait(true);
-                await ApplyWorkerStatusAsync(CancellationToken.None).ConfigureAwait(true);
+                    cancellationToken).ConfigureAwait(true);
+                await ApplyWorkerStatusAsync(cancellationToken).ConfigureAwait(true);
+                cancellationToken.ThrowIfCancellationRequested();
                 StartWorkerStatusPolling();
                 await RefreshIndexDatabaseInfoAsync().ConfigureAwait(true);
                 return;
@@ -695,16 +733,33 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
 
             _status.Text = "Couldn't start the background indexer; using in-window indexing.";
         }
+        else if (_backgroundIndexer is not null)
+        {
+            // Only local indexing depends on this handoff. Keep the window usable
+            // while a previous worker finishes stopping.
+            var shutdown = _backgroundIndexer.ShutdownIfRunningAsync(cancellationToken);
+            WaitingForIndexerShutdown = !shutdown.IsCompletedSuccessfully;
+            if (!await shutdown.ConfigureAwait(true))
+            {
+                WaitingForIndexerShutdown = true;
+                _status.Text = "Couldn't confirm the background indexer stopped. Exit and restart FileSearch to retry local indexing.";
+                return;
+            }
+        }
 
+        cancellationToken.ThrowIfCancellationRequested();
+        WaitingForIndexerShutdown = false;
         _usingBackgroundIndexer = false;
         await _indexingService.StartAsync(
             IndexedLocations.Select(ToIndexedLocation),
-            CancellationToken.None).ConfigureAwait(true);
+            cancellationToken).ConfigureAwait(true);
+        cancellationToken.ThrowIfCancellationRequested();
         await RefreshIndexDatabaseInfoAsync().ConfigureAwait(true);
     }
 
     public async Task StopBackgroundIndexingAsync()
     {
+        await _indexingLifetime.CancelAsync().ConfigureAwait(false);
         _workerStatusCts?.Cancel();
         _workerStatusCts?.Dispose();
         _workerStatusCts = null;
@@ -719,6 +774,11 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+            return;
+        _disposed = true;
+        _indexingLifetime.Cancel();
+        _indexingLifetime.Dispose();
         _workerStatusCts?.Cancel();
         _workerStatusCts?.Dispose();
         _indexingService.StatusChanged -= OnIndexingStatusChanged;

@@ -93,6 +93,7 @@ public sealed record BackgroundIndexerResponse(
 public static class BackgroundIndexerEndpoint
 {
     public static string PipeName { get; } = $"FileSearch.Indexer.{BuildUserKey()}";
+    public static string WorkerMutexName { get; } = $@"Local\{PipeName}";
 
     private static string BuildUserKey()
     {

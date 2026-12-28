@@ -58,7 +58,58 @@ public sealed class BackgroundIndexerProcessServiceTests
     }
 
     [Fact]
-    public async Task ShutdownReturnsFalseWhenWorkerStillRespondsAfterPolling()
+    public async Task AbsentWorkerSkipsShutdownAndPolling()
+    {
+        var name = $@"Local\FileSearch.Tests.{Guid.NewGuid():N}";
+        var service = new BackgroundIndexerProcessService(
+            (_, _, _) => throw new InvalidOperationException("Unexpected IPC request."),
+            (_, _) => throw new InvalidOperationException("Unexpected polling delay."),
+            () => BackgroundIndexerProcessService.WorkerPresent(name));
+
+        Assert.True(await service.ShutdownIfRunningAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ShutdownWaitsForWorkerMutexEvenAfterAcknowledgment()
+    {
+        var name = $@"Local\FileSearch.Tests.{Guid.NewGuid():N}";
+        using var worker = new Mutex(false, name);
+        var elapsed = TimeSpan.Zero;
+        var service = new BackgroundIndexerProcessService(
+            (request, _, _) =>
+            {
+                Assert.Equal(BackgroundIndexerCommand.Shutdown, request.Command);
+                return Task.FromResult<BackgroundIndexerResponse?>(new(true, "Shutting down."));
+            },
+            (delay, _) =>
+            {
+                elapsed += delay;
+                if (elapsed >= TimeSpan.FromSeconds(5))
+                    worker.Dispose();
+                return Task.CompletedTask;
+            },
+            () => BackgroundIndexerProcessService.WorkerPresent(name));
+
+        Assert.True(await service.ShutdownIfRunningAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(TimeSpan.FromSeconds(5), elapsed);
+        Assert.False(BackgroundIndexerProcessService.WorkerPresent(name));
+    }
+
+    [Fact]
+    public async Task StartingWorkerWithoutPipeIsNotTreatedAsStopped()
+    {
+        var name = $@"Local\FileSearch.Tests.{Guid.NewGuid():N}";
+        using var worker = new Mutex(false, name);
+        var service = new BackgroundIndexerProcessService(
+            (_, _, _) => Task.FromResult<BackgroundIndexerResponse?>(null),
+            (_, _) => Task.CompletedTask,
+            () => BackgroundIndexerProcessService.WorkerPresent(name));
+
+        Assert.False(await service.ShutdownIfRunningAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ShutdownReturnsFalseWhenWorkerStillPresentAfterPolling()
     {
         var calls = new List<IpcCall>();
         var service = CreateService(calls);
@@ -67,7 +118,7 @@ public sealed class BackgroundIndexerProcessServiceTests
 
         Assert.False(stopped);
         Assert.Equal(1, calls.Count(call => call.Command == BackgroundIndexerCommand.Shutdown));
-        Assert.Equal(15, calls.Count(call => call.Command == BackgroundIndexerCommand.Ping));
+        Assert.DoesNotContain(calls, call => call.Command == BackgroundIndexerCommand.Ping);
         Assert.Contains(calls, call =>
             call.Command == BackgroundIndexerCommand.Shutdown &&
             call.Timeout == TimeSpan.FromSeconds(5));
@@ -95,7 +146,8 @@ public sealed class BackgroundIndexerProcessServiceTests
                     "ok",
                     ValidationResult: validation));
             },
-            (_, _) => Task.CompletedTask);
+            (_, _) => Task.CompletedTask,
+            () => true);
 
     private sealed record IpcCall(BackgroundIndexerCommand Command, TimeSpan Timeout);
 }

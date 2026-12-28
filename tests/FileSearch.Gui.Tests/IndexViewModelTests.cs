@@ -15,6 +15,78 @@ namespace FileSearch.Gui.Tests;
 public sealed class IndexViewModelTests
 {
     [Fact]
+    public Task WorkerHandoffAllowsTypingAndDelaysLocalIndexing() => StaTestDispatcher.RunAsync(async () =>
+    {
+        var local = new FakeIndexingService();
+        var worker = new FakeBackgroundIndexerProcessService
+        {
+            ShutdownCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        var (search, index) = Build(indexingService: local, backgroundIndexer: worker);
+        search.SearchPath = Path.GetTempPath();
+        var startup = index.StartBackgroundIndexingAsync();
+
+        Assert.False(startup.IsCompleted);
+        Assert.True(index.WaitingForIndexerShutdown);
+        Assert.False(index.AddCurrentFolderToIndexCommand.CanExecute(null));
+        Assert.False(index.PauseBackgroundIndexingCommand.CanExecute(null));
+        await index.AddFolderToIndexAsync(search.SearchPath);
+        Assert.Empty(local.AddedLocations);
+        search.QueryText = "ready";
+        Assert.Equal(0, local.StartCallCount);
+
+        worker.ShutdownCompletion.SetResult(true);
+        await startup;
+
+        Assert.Equal("ready", search.QueryText);
+        Assert.False(index.WaitingForIndexerShutdown);
+        Assert.True(index.AddCurrentFolderToIndexCommand.CanExecute(null));
+        Assert.True(index.PauseBackgroundIndexingCommand.CanExecute(null));
+        Assert.Equal(1, local.StartCallCount);
+    }, TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task UnconfirmedWorkerShutdownLeavesLocalIndexingPaused() => StaTestDispatcher.RunAsync(async () =>
+    {
+        var local = new FakeIndexingService();
+        var worker = new FakeBackgroundIndexerProcessService { CommandResult = false };
+        var status = new StatusBarViewModel();
+        var (_, index) = Build(indexingService: local, backgroundIndexer: worker, status: status,
+            configureSettings: settings => settings.IndexedLocations.Add(new() { Root = Path.GetTempPath() }));
+        index.SelectedIndexedLocation = Assert.Single(index.IndexedLocations);
+        Assert.True(index.ValidateSelectedIndexCommand.CanExecute(null));
+
+        await index.StartBackgroundIndexingAsync();
+
+        Assert.Equal(0, local.StartCallCount);
+        Assert.True(index.WaitingForIndexerShutdown);
+        Assert.False(index.ValidateSelectedIndexCommand.CanExecute(null));
+        Assert.False(index.RemoveSelectedIndexCommand.CanExecute(null));
+        Assert.Contains("retry local indexing", status.Text);
+    }, TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task ExitCancelsHandoffAndIgnoresLateSuccess() => StaTestDispatcher.RunAsync(async () =>
+    {
+        var local = new FakeIndexingService();
+        var worker = new FakeBackgroundIndexerProcessService
+        {
+            ShutdownCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        var (_, index) = Build(indexingService: local, backgroundIndexer: worker);
+        var startup = index.StartBackgroundIndexingAsync();
+
+        await index.StopBackgroundIndexingAsync();
+        Assert.True(worker.ShutdownToken.IsCancellationRequested);
+        worker.ShutdownCompletion.SetResult(true);
+        await startup;
+
+        Assert.Equal(0, local.StartCallCount);
+        index.Dispose();
+        index.Dispose();
+    }, TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+    [Fact]
     public Task SearchPathChangeRefreshesCurrentFolderState() => StaTestDispatcher.RunAsync(() =>
     {
         var (search, index) = Build();
@@ -543,6 +615,7 @@ public sealed class IndexViewModelTests
         await index.StartBackgroundIndexingAsync();
         await index.CompactIndexDatabaseCommand.ExecuteAsync(null);
 
+        Assert.Equal(0, backgroundIndexer.ShutdownCallCount);
         Assert.Equal(1, backgroundIndexer.CompactDatabaseCallCount);
         Assert.Equal(0, fileIndex.CompactCallCount);
     }, TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
@@ -760,9 +833,10 @@ public sealed class IndexViewModelTests
         FakeBackgroundIndexerProcessService? backgroundIndexer = null,
         FakeFileSavePicker? savePicker = null,
         ISemanticIndexStatusService? semanticIndexStatusService = null,
-        Action<AppSettings>? configureSettings = null)
+        Action<AppSettings>? configureSettings = null,
+        StatusBarViewModel? status = null)
     {
-        var status = new StatusBarViewModel();
+        status ??= new StatusBarViewModel();
         var settings = new FakeSettingsService();
         configureSettings?.Invoke(settings.Current);
         var appSettings = new ApplicationSettingsViewModel(settings, status);

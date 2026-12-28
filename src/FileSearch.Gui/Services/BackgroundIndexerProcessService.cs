@@ -13,18 +13,21 @@ public sealed class BackgroundIndexerProcessService : IBackgroundIndexerProcessS
 
     private readonly Func<BackgroundIndexerRequest, TimeSpan, CancellationToken, Task<BackgroundIndexerResponse?>> _sendAsync;
     private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
+    private readonly Func<bool> _workerPresent;
 
     public BackgroundIndexerProcessService()
-        : this(BackgroundIndexerClient.TrySendAsync, Task.Delay)
+        : this(BackgroundIndexerClient.TrySendAsync, Task.Delay, () => WorkerPresent(BackgroundIndexerEndpoint.WorkerMutexName))
     {
     }
 
     internal BackgroundIndexerProcessService(
         Func<BackgroundIndexerRequest, TimeSpan, CancellationToken, Task<BackgroundIndexerResponse?>> sendAsync,
-        Func<TimeSpan, CancellationToken, Task> delayAsync)
+        Func<TimeSpan, CancellationToken, Task> delayAsync,
+        Func<bool> workerPresent)
     {
         _sendAsync = sendAsync;
         _delayAsync = delayAsync;
+        _workerPresent = workerPresent;
     }
 
     public async Task<bool> EnsureRunningAsync(CancellationToken cancellationToken)
@@ -54,19 +57,43 @@ public sealed class BackgroundIndexerProcessService : IBackgroundIndexerProcessS
 
     public async Task<bool> ShutdownIfRunningAsync(CancellationToken cancellationToken)
     {
-        var response = await SendAsync(BackgroundIndexerCommand.Shutdown, ShutdownIpcTimeout, cancellationToken)
-            .ConfigureAwait(false);
-        if (response?.Success != true)
-            return false;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!_workerPresent())
+            return true;
 
-        for (var attempt = 0; attempt < 15; attempt++)
+        // The worker holds its mutex from before pipe setup until after indexing
+        // stops. An acknowledgment or a disappearing pipe alone is too early.
+        await SendAsync(BackgroundIndexerCommand.Shutdown, ShutdownIpcTimeout, cancellationToken)
+            .ConfigureAwait(false);
+
+        // The worker can spend up to five seconds draining indexing after it
+        // replies. Allow another second for the message loop to exit.
+        for (var attempt = 0; attempt < 30; attempt++)
         {
-            await _delayAsync(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false);
-            if (!await IsRunningAsync(cancellationToken).ConfigureAwait(false))
+            if (!_workerPresent())
                 return true;
+            await _delayAsync(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false);
         }
 
-        return false;
+        return !_workerPresent();
+    }
+
+    internal static bool WorkerPresent(string mutexName)
+    {
+        try
+        {
+            if (!Mutex.TryOpenExisting(mutexName, out var mutex))
+                return false;
+
+            // Never retain the handle while waiting for the object to disappear.
+            mutex.Dispose();
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or WaitHandleCannotBeOpenedException)
+        {
+            // If the check is inconclusive, keep local indexing on hold.
+            return true;
+        }
     }
 
     public async Task<IndexingStatus?> GetStatusAsync(CancellationToken cancellationToken)

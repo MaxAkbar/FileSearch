@@ -6,6 +6,7 @@ public interface IBackgroundIndexerProcessService
 {
     Task<bool> EnsureRunningAsync(CancellationToken cancellationToken);
 
+    /// <returns>True if the worker was absent or has finished shutting down.</returns>
     Task<bool> ShutdownIfRunningAsync(CancellationToken cancellationToken);
 
     Task<IndexingStatus?> GetStatusAsync(CancellationToken cancellationToken);
