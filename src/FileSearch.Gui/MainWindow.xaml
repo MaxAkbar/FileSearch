@@ -36,6 +36,19 @@
         <conv:PathsEqualConverter x:Key="PathsEqual"/>
         <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility"/>
 
+        <Style x:Key="SidebarFilterStyle" TargetType="ContentControl">
+            <Setter Property="DockPanel.Dock" Value="Top"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template" Value="{StaticResource SidebarFilterTemplate}"/>
+            <EventSetter Event="TextBoxBase.TextChanged" Handler="OnSidebarPageChanged"/>
+        </Style>
+        <Style x:Key="SidebarPagerStyle" TargetType="ContentControl">
+            <Setter Property="DockPanel.Dock" Value="Bottom"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template" Value="{StaticResource SidebarPagerTemplate}"/>
+            <EventSetter Event="ButtonBase.Click" Handler="OnSidebarPageChanged"/>
+        </Style>
+
         <!-- Hidden while a search runs (the Stop button takes its place). -->
         <Style x:Key="IdleOnlyStyle" TargetType="FrameworkElement">
             <Style.Triggers>
@@ -55,7 +68,7 @@
                         Style="{StaticResource TitleIconButtonStyle}"
                         WindowChrome.IsHitTestVisibleInChrome="True"
                         AutomationProperties.Name="Toggle sidebar"
-                        ToolTip="Show or collapse the sidebar">
+                        ToolTip="Show or hide the sidebar pane">
                     <Path Data="{StaticResource Icon.SidebarToggle}" Style="{StaticResource LineIconStyle}"/>
                 </Button>
                 <Image Source="Assets/FileSearch-256.png" Width="18" Height="18" Margin="2,0,8,0"
@@ -224,23 +237,50 @@
             </Grid>
         </Border>
 
-        <!-- ===== Center shell: sidebar | splitter | main surface ===== -->
+        <!-- ===== Center shell: rail | selected sidebar pane | splitter | main surface ===== -->
         <Grid x:Name="ShellRoot" Style="{StaticResource ShellStyle}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="SidebarColumn"
-                                  Width="{DynamicResource AppDensity.SidebarColumnWidth}"
-                                  MinWidth="220"
-                                  MaxWidth="440"/>
-                <ColumnDefinition x:Name="SidebarSplitterColumn" Width="Auto"/>
+                <ColumnDefinition x:Name="RailColumn" Width="76"/>
+                <ColumnDefinition x:Name="SidebarColumn" Width="{DynamicResource AppDensity.SidebarColumnWidth}"
+                                  MinWidth="220" MaxWidth="440"/>
+                <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition x:Name="MainColumn" Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- ===== Sidebar (full) ===== -->
-            <DockPanel Grid.Column="0"
-                       Margin="{DynamicResource AppDensity.SidebarShellPadding}"
-                       Visibility="{Binding Settings.IsSidebarExpanded, Converter={StaticResource BoolToVisibility}}">
+            <Border Background="{DynamicResource Atlas.AccentBrush}">
+                <DockPanel Background="#78000000" AutomationProperties.Name="Library">
+                    <StackPanel DockPanel.Dock="Bottom" Margin="6,0,6,6">
+                        <Button Content="Workflows" Tag="{StaticResource Icon.Workflow}" Click="OnWorkflowsClick"
+                                Style="{StaticResource RailButtonStyle}"/>
+                        <Button Content="Settings" Tag="{StaticResource Icon.Sliders}" Click="OnSettingsClick"
+                                Style="{StaticResource RailButtonStyle}"/>
+                    </StackPanel>
+                    <StackPanel Margin="6,4,6,0" KeyboardNavigation.DirectionalNavigation="Cycle"
+                                ToggleButton.Checked="OnRailSectionToggled" ToggleButton.Unchecked="OnRailSectionToggled">
+                        <ToggleButton Content="Folders" Tag="{StaticResource Icon.Folder}"
+                                      CommandParameter="{Binding ElementName=FoldersSection}"
+                                      Style="{StaticResource RailSectionButtonStyle}"/>
+                        <ToggleButton Content="Recent" Tag="{StaticResource Icon.Clock}"
+                                      CommandParameter="{Binding ElementName=RecentSection}"
+                                      Style="{StaticResource RailSectionButtonStyle}"/>
+                        <ToggleButton Content="Saved" Tag="{StaticResource Icon.Bookmark}"
+                                      CommandParameter="{Binding ElementName=SavedSection}"
+                                      Style="{StaticResource RailSectionButtonStyle}"/>
+                        <ToggleButton Content="Favorites" Tag="{StaticResource Icon.Star}"
+                                      CommandParameter="{Binding ElementName=FavoritesSection}"
+                                      Style="{StaticResource RailSectionButtonStyle}"/>
+                        <ToggleButton Content="Workspaces" Tag="{StaticResource Icon.Grid}"
+                                      CommandParameter="{Binding ElementName=WorkspacesSection}"
+                                      Style="{StaticResource RailSectionButtonStyle}"/>
+                        <ToggleButton Content="Indexed" Tag="{StaticResource Icon.Database}"
+                                      CommandParameter="{Binding ElementName=IndexedSection}"
+                                      Style="{StaticResource RailSectionButtonStyle}"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
 
-                <!-- Footer: theme/style switchers (style-dependent) and commands. -->
+            <DockPanel Grid.Column="1" Margin="{DynamicResource AppDensity.SidebarShellPadding}"
+                       Visibility="{Binding Settings.IsSidebarExpanded, Converter={StaticResource BoolToVisibility}}">
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                     <StackPanel Visibility="{DynamicResource AppStyle.SidebarThemeSwitcherVisibility}">
                         <TextBlock Text="THEME" Style="{StaticResource NavSectionLabelStyle}"/>
@@ -273,223 +313,126 @@
                                     Style="{StaticResource ThemeMiniButtonStyle}"/>
                         </UniformGrid>
                     </StackPanel>
-                    <Border BorderBrush="{DynamicResource Atlas.LineBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
-                        <StackPanel>
-                            <Button Click="OnWorkflowsClick" Style="{StaticResource SidebarFooterButtonStyle}">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="{StaticResource Icon.Workflow}" Style="{StaticResource SidebarRowIconStyle}"/>
-                                    <TextBlock Text="Workflows" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
-                            <Button Click="OnSettingsClick" Style="{StaticResource SidebarFooterButtonStyle}">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="{StaticResource Icon.Sliders}" Style="{StaticResource SidebarRowIconStyle}"/>
-                                    <TextBlock Text="Settings" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
-                        </StackPanel>
-                    </Border>
                 </StackPanel>
 
-                <!-- Section cards; the stack scrolls as one surface. -->
-                <ScrollViewer x:Name="SidebarScroller"
-                              VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled"
-                              Focusable="False">
-                    <StackPanel Margin="0,0,2,0">
-                        <Expander x:Name="LocationsSection" Style="{StaticResource SidebarSectionStyle}" IsExpanded="True">
-                            <Expander.Header>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="LOCATIONS" Style="{StaticResource SidebarSectionTitleStyle}"/>
-                                    <TextBlock Text="{Binding History.LocationList.CountText}" Style="{StaticResource SidebarSectionCountStyle}"
-                                               Visibility="{Binding History.LocationList.HasContent, Converter={StaticResource BoolToVisibility}}"/>
-                                </StackPanel>
-                            </Expander.Header>
-                            <Expander.Tag>
-                                <Button Command="{Binding Search.AddLocationCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                        ToolTip="Add location" AutomationProperties.Name="Add location">
-                                    <Path Data="{StaticResource Icon.Plus}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.4"/>
-                                </Button>
-                            </Expander.Tag>
+                <Grid>
+                    <DockPanel x:Name="FoldersSection">
+                        <DockPanel DockPanel.Dock="Top" Margin="6,0,2,4" MinHeight="34">
+                            <Button DockPanel.Dock="Right" Command="{Binding Search.AddLocationCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
+                                    ToolTip="Add folder" AutomationProperties.Name="Add folder">
+                                <Path Data="{StaticResource Icon.Plus}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.4"/>
+                            </Button>
+                            <TextBlock Text="Folders" Style="{StaticResource SidebarSectionTitleStyle}"/>
+                            <TextBlock Text="{Binding History.LocationList.CountText}" Style="{StaticResource SidebarSectionCountStyle}"/>
+                        </DockPanel>
+                        <ContentControl Style="{StaticResource SidebarFilterStyle}"
+                                        DataContext="{Binding History.LocationList}" Content="Filter folders"/>
+                        <ContentControl Style="{StaticResource SidebarPagerStyle}"
+                                        Tag="{Binding History.LocationList}">
+                            <Button Content="Clear all" Command="{Binding History.ClearLocationsCommand}"
+                                    Style="{StaticResource UnderlineLinkButtonStyle}" AutomationProperties.Name="Clear folders"/>
+                        </ContentControl>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                             <Grid>
-                                <StackPanel Visibility="{Binding History.LocationList.HasContent, Converter={StaticResource BoolToVisibility}}">
-                                    <Grid Margin="2,2,2,4">
-                                        <TextBox Text="{Binding History.LocationList.SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                                 Style="{StaticResource SidebarFilterBoxStyle}"
-                                                 ui:ControlHelper.PlaceholderText="Filter locations"
-                                                 AutomationProperties.Name="Filter locations"/>
-                                        <Path Data="{StaticResource Icon.Search}" Style="{StaticResource LineIcon14Style}"
-                                              HorizontalAlignment="Left" Margin="8,0,0,0"
-                                              TextElement.Foreground="{DynamicResource Atlas.Ink3Brush}"/>
-                                        <Button Command="{Binding History.LocationList.ClearSearchCommand}"
-                                                Style="{StaticResource SidebarMiniButtonStyle}"
-                                                HorizontalAlignment="Right" Margin="0,0,3,0" ToolTip="Clear filter"
-                                                Visibility="{Binding History.LocationList.HasSearchText, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon12Style}"/>
-                                        </Button>
-                                    </Grid>
-                                    <ItemsControl ItemsSource="{Binding History.LocationList.Items}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Button Command="{Binding DataContext.Search.UseLocationCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                        CommandParameter="{Binding}"
-                                                        Style="{StaticResource SidebarRowButtonStyle}"
-                                                        ToolTip="{Binding}">
-                                                    <Button.Tag>
-                                                        <MultiBinding Converter="{StaticResource PathsEqual}">
-                                                            <Binding/>
-                                                            <Binding Path="DataContext.Search.SearchPath" ElementName="ShellRoot"/>
-                                                        </MultiBinding>
-                                                    </Button.Tag>
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                            <ColumnDefinition Width="*"/>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <Path Data="{StaticResource Icon.Folder}">
-                                                            <Path.Style>
-                                                                <Style TargetType="Path" BasedOn="{StaticResource SidebarRowIconStyle}">
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="{StaticResource AppStyle.BooleanTrue}">
-                                                                            <Setter Property="Stroke" Value="{DynamicResource Atlas.AccentBrush}"/>
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Path.Style>
-                                                        </Path>
-                                                        <TextBlock Grid.Column="1" Text="{Binding}" Style="{StaticResource SidebarRowLabelStyle}"/>
-                                                        <Button Grid.Column="2"
-                                                                Command="{Binding DataContext.History.RemoveLocationCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                                CommandParameter="{Binding}"
-                                                                Style="{StaticResource SidebarRowActionButtonStyle}"
-                                                                ToolTip="Remove location" AutomationProperties.Name="Remove location">
-                                                            <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon12Style}"/>
-                                                        </Button>
-                                                    </Grid>
-                                                </Button>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <Grid Margin="0,2,0,0" MinHeight="28">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Button Command="{Binding History.LocationList.PreviousPageCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                                ToolTip="Previous page" AutomationProperties.Name="Previous page"
-                                                Visibility="{Binding History.LocationList.IsPagerVisible, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.ChevronLeft}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.5"/>
-                                        </Button>
-                                        <TextBlock Grid.Column="1" Text="{Binding History.LocationList.PageSummaryText}"
-                                                   Style="{StaticResource SidebarPagerTextStyle}" FontSize="12" Margin="4,0"
-                                                   Foreground="{DynamicResource Atlas.Ink2Brush}"/>
-                                        <Button Grid.Column="2" Command="{Binding History.LocationList.NextPageCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                                ToolTip="Next page" AutomationProperties.Name="Next page"
-                                                Visibility="{Binding History.LocationList.IsPagerVisible, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.ChevronRight}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.5"/>
-                                        </Button>
-                                        <StackPanel Grid.Column="4" Orientation="Horizontal">
-                                            <Button Content="Clear all" Command="{Binding History.ClearLocationsCommand}"
-                                                    Style="{StaticResource UnderlineLinkButtonStyle}" AutomationProperties.Name="Clear locations"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
-                                <StackPanel Visibility="{Binding History.LocationList.IsEmpty, Converter={StaticResource BoolToVisibility}}">
-                                    <Button Command="{Binding Search.AddLocationCommand}" Style="{StaticResource SidebarRowButtonStyle}" Foreground="{DynamicResource Atlas.Ink2Brush}" FontSize="12.5">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Path Data="{StaticResource Icon.Plus}" Style="{StaticResource LineIconStyle}" StrokeThickness="1.4" Margin="0,0,10,0"/>
-                                            <TextBlock Text="Add a location" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                </StackPanel>
-                            </Grid>
-                        </Expander>
-
-                        <Expander x:Name="RecentSection" Style="{StaticResource SidebarSectionStyle}" IsExpanded="True">
-                            <Expander.Header>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="RECENT FOLDERS" Style="{StaticResource SidebarSectionTitleStyle}"/>
-                                    <TextBlock Text="{Binding History.RecentPathList.CountText}" Style="{StaticResource SidebarSectionCountStyle}"
-                                               Visibility="{Binding History.RecentPathList.HasContent, Converter={StaticResource BoolToVisibility}}"/>
-                                </StackPanel>
-                            </Expander.Header>
-
-                            <Grid>
-                                <StackPanel Visibility="{Binding History.RecentPathList.HasContent, Converter={StaticResource BoolToVisibility}}">
-                                    <Grid Margin="2,2,2,4">
-                                        <TextBox Text="{Binding History.RecentPathList.SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                                 Style="{StaticResource SidebarFilterBoxStyle}"
-                                                 ui:ControlHelper.PlaceholderText="Filter recent folders"
-                                                 AutomationProperties.Name="Filter recent folders"/>
-                                        <Path Data="{StaticResource Icon.Search}" Style="{StaticResource LineIcon14Style}"
-                                              HorizontalAlignment="Left" Margin="8,0,0,0"
-                                              TextElement.Foreground="{DynamicResource Atlas.Ink3Brush}"/>
-                                        <Button Command="{Binding History.RecentPathList.ClearSearchCommand}"
-                                                Style="{StaticResource SidebarMiniButtonStyle}"
-                                                HorizontalAlignment="Right" Margin="0,0,3,0" ToolTip="Clear filter"
-                                                Visibility="{Binding History.RecentPathList.HasSearchText, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon12Style}"/>
-                                        </Button>
-                                    </Grid>
-                                    <ListBox ItemsSource="{Binding History.RecentPathList.Items}"
-                                             SelectedItem="{Binding Search.SelectedRecentPath, Mode=TwoWay}"
-                                             Style="{StaticResource SidebarRowListStyle}">
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <Grid ToolTip="{Binding}">
+                                <ItemsControl ItemsSource="{Binding History.LocationList.Items}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Command="{Binding DataContext.Search.UseLocationCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Style="{StaticResource SidebarRowButtonStyle}"
+                                                    ToolTip="{Binding}">
+                                                <Button.Tag>
+                                                    <MultiBinding Converter="{StaticResource PathsEqual}">
+                                                        <Binding/>
+                                                        <Binding Path="DataContext.Search.SearchPath" ElementName="ShellRoot"/>
+                                                    </MultiBinding>
+                                                </Button.Tag>
+                                                <Grid>
                                                     <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto"/>
                                                         <ColumnDefinition Width="Auto"/>
                                                         <ColumnDefinition Width="*"/>
                                                         <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
-                                                    <Path Data="{StaticResource Icon.Clock}" Style="{StaticResource SidebarRowIconStyle}"/>
-                                                    <TextBlock Grid.Column="1" Text="{Binding Converter={StaticResource FolderPart}, ConverterParameter=leaf}"
-                                                               Style="{StaticResource SidebarRowLabelStyle}" MaxWidth="130"/>
-                                                    <TextBlock Grid.Column="2" Text="{Binding Converter={StaticResource FolderPart}}"
-                                                               Style="{StaticResource SidebarRowSubStyle}"/>
-                                                    <Button Grid.Column="3"
-                                                            Command="{Binding DataContext.History.RemoveRecentPathCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                    <Path Data="{StaticResource Icon.Folder}">
+                                                        <Path.Style>
+                                                            <Style TargetType="Path" BasedOn="{StaticResource SidebarRowIconStyle}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="{StaticResource AppStyle.BooleanTrue}">
+                                                                        <Setter Property="Stroke" Value="{DynamicResource Atlas.AccentBrush}"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Path.Style>
+                                                    </Path>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,3">
+                                                        <TextBlock Text="{Binding Converter={StaticResource FolderPart}, ConverterParameter=leaf}" Style="{StaticResource SidebarRowLabelStyle}" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="{Binding}" Style="{StaticResource SidebarRowSubStyle}" Margin="0,1,0,0"/>
+                                                    </StackPanel>
+                                                    <Button Grid.Column="2"
+                                                            Command="{Binding DataContext.History.RemoveLocationCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                             CommandParameter="{Binding}"
                                                             Style="{StaticResource SidebarRowActionButtonStyle}"
-                                                            ToolTip="Remove from recent folders" AutomationProperties.Name="Remove from recent folders">
+                                                            ToolTip="Remove folder" AutomationProperties.Name="Remove folder">
                                                         <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon12Style}"/>
                                                     </Button>
                                                 </Grid>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
-                                    </ListBox>
-                                    <Grid Margin="0,2,0,0" MinHeight="28">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Button Command="{Binding History.RecentPathList.PreviousPageCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                                ToolTip="Previous page" AutomationProperties.Name="Previous page"
-                                                Visibility="{Binding History.RecentPathList.IsPagerVisible, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.ChevronLeft}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.5"/>
-                                        </Button>
-                                        <TextBlock Grid.Column="1" Text="{Binding History.RecentPathList.PageSummaryText}"
-                                                   Style="{StaticResource SidebarPagerTextStyle}" FontSize="12" Margin="4,0"
-                                                   Foreground="{DynamicResource Atlas.Ink2Brush}"/>
-                                        <Button Grid.Column="2" Command="{Binding History.RecentPathList.NextPageCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                                ToolTip="Next page" AutomationProperties.Name="Next page"
-                                                Visibility="{Binding History.RecentPathList.IsPagerVisible, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.ChevronRight}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.5"/>
-                                        </Button>
-                                        <StackPanel Grid.Column="4" Orientation="Horizontal">
-                                            <Button Content="Clear all" Command="{Binding History.ClearRecentPathsCommand}"
-                                                    Style="{StaticResource UnderlineLinkButtonStyle}" AutomationProperties.Name="Clear recent folders"/>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel Visibility="{Binding History.LocationList.IsEmpty, Converter={StaticResource BoolToVisibility}}">
+                                    <Button Command="{Binding Search.AddLocationCommand}" Style="{StaticResource SidebarRowButtonStyle}" Foreground="{DynamicResource Atlas.Ink2Brush}" FontSize="12.5">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{StaticResource Icon.Plus}" Style="{StaticResource LineIconStyle}" StrokeThickness="1.4" Margin="0,0,10,0"/>
+                                            <TextBlock Text="Add a folder" VerticalAlignment="Center"/>
                                         </StackPanel>
-                                    </Grid>
+                                    </Button>
                                 </StackPanel>
+                            </Grid>
+                        </ScrollViewer>
+                    </DockPanel>
+
+                    <DockPanel x:Name="RecentSection" Visibility="Collapsed">
+                        <DockPanel DockPanel.Dock="Top" Margin="6,0,2,4" MinHeight="34">
+                            <TextBlock Text="Recent" Style="{StaticResource SidebarSectionTitleStyle}"/>
+                            <TextBlock Text="{Binding History.RecentPathList.CountText}" Style="{StaticResource SidebarSectionCountStyle}"/>
+                        </DockPanel>
+                        <ContentControl Style="{StaticResource SidebarFilterStyle}"
+                                        DataContext="{Binding History.RecentPathList}" Content="Filter recent folders"/>
+                        <ContentControl Style="{StaticResource SidebarPagerStyle}"
+                                        Tag="{Binding History.RecentPathList}">
+                            <Button Content="Clear all" Command="{Binding History.ClearRecentPathsCommand}"
+                                    Style="{StaticResource UnderlineLinkButtonStyle}" AutomationProperties.Name="Clear recent folders"/>
+                        </ContentControl>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <Grid>
+                                <ListBox ItemsSource="{Binding History.RecentPathList.Items}"
+                                         SelectedItem="{Binding Search.SelectedRecentPath, Mode=TwoWay}"
+                                         Style="{StaticResource SidebarRowListStyle}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ToolTip="{Binding}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Path Data="{StaticResource Icon.Clock}" Style="{StaticResource SidebarRowIconStyle}"/>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,3">
+                                                    <TextBlock Text="{Binding Converter={StaticResource FolderPart}, ConverterParameter=leaf}" Style="{StaticResource SidebarRowLabelStyle}" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding Converter={StaticResource FolderPart}}" Style="{StaticResource SidebarRowSubStyle}" Margin="0,1,0,0"/>
+                                                </StackPanel>
+                                                <Button Grid.Column="2"
+                                                        Command="{Binding DataContext.History.RemoveRecentPathCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                        CommandParameter="{Binding}"
+                                                        Style="{StaticResource SidebarRowActionButtonStyle}"
+                                                        ToolTip="Remove from recent folders" AutomationProperties.Name="Remove from recent folders">
+                                                    <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon12Style}"/>
+                                                </Button>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
                                 <StackPanel Visibility="{Binding History.RecentPathList.IsEmpty, Converter={StaticResource BoolToVisibility}}">
                                     <Grid MinHeight="30" Margin="10,4,10,4">
                                         <Grid.ColumnDefinitions>
@@ -502,92 +445,54 @@
                                     </Grid>
                                 </StackPanel>
                             </Grid>
-                        </Expander>
+                        </ScrollViewer>
+                    </DockPanel>
 
-                        <Expander x:Name="SavedSection" Style="{StaticResource SidebarSectionStyle}" IsExpanded="False">
-                            <Expander.Header>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="SAVED SEARCHES" Style="{StaticResource SidebarSectionTitleStyle}"/>
-                                    <TextBlock Text="{Binding History.SavedSearchList.CountText}" Style="{StaticResource SidebarSectionCountStyle}"
-                                               Visibility="{Binding History.SavedSearchList.HasContent, Converter={StaticResource BoolToVisibility}}"/>
-                                </StackPanel>
-                            </Expander.Header>
-                            <Expander.Tag>
-                                <Button Command="{Binding Search.SaveCurrentSearchCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                        ToolTip="Save current search" AutomationProperties.Name="Save current search">
-                                    <Path Data="{StaticResource Icon.Plus}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.4"/>
-                                </Button>
-                            </Expander.Tag>
+                    <DockPanel x:Name="SavedSection" Visibility="Collapsed">
+                        <DockPanel DockPanel.Dock="Top" Margin="6,0,2,4" MinHeight="34">
+                            <Button DockPanel.Dock="Right" Command="{Binding Search.SaveCurrentSearchCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
+                                    ToolTip="Save current search" AutomationProperties.Name="Save current search">
+                                <Path Data="{StaticResource Icon.Plus}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.4"/>
+                            </Button>
+                            <TextBlock Text="Saved" Style="{StaticResource SidebarSectionTitleStyle}"/>
+                            <TextBlock Text="{Binding History.SavedSearchList.CountText}" Style="{StaticResource SidebarSectionCountStyle}"/>
+                        </DockPanel>
+                        <ContentControl Style="{StaticResource SidebarFilterStyle}"
+                                        DataContext="{Binding History.SavedSearchList}" Content="Filter saved searches"/>
+                        <ContentControl Style="{StaticResource SidebarPagerStyle}"
+                                        Tag="{Binding History.SavedSearchList}">
+                            <Button Content="Clear all" Command="{Binding History.ClearSavedSearchesCommand}"
+                                    Style="{StaticResource UnderlineLinkButtonStyle}" AutomationProperties.Name="Clear saved searches"/>
+                        </ContentControl>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                             <Grid>
-                                <StackPanel Visibility="{Binding History.SavedSearchList.HasContent, Converter={StaticResource BoolToVisibility}}">
-                                    <Grid Margin="2,2,2,4">
-                                        <TextBox Text="{Binding History.SavedSearchList.SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                                 Style="{StaticResource SidebarFilterBoxStyle}"
-                                                 ui:ControlHelper.PlaceholderText="Filter saved searches"
-                                                 AutomationProperties.Name="Filter saved searches"/>
-                                        <Path Data="{StaticResource Icon.Search}" Style="{StaticResource LineIcon14Style}"
-                                              HorizontalAlignment="Left" Margin="8,0,0,0"
-                                              TextElement.Foreground="{DynamicResource Atlas.Ink3Brush}"/>
-                                        <Button Command="{Binding History.SavedSearchList.ClearSearchCommand}"
-                                                Style="{StaticResource SidebarMiniButtonStyle}"
-                                                HorizontalAlignment="Right" Margin="0,0,3,0" ToolTip="Clear filter"
-                                                Visibility="{Binding History.SavedSearchList.HasSearchText, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon12Style}"/>
-                                        </Button>
-                                    </Grid>
-                                    <ListBox ItemsSource="{Binding History.SavedSearchList.Items}"
-                                             SelectedItem="{Binding Search.SelectedSavedSearch, Mode=TwoWay}"
-                                             Style="{StaticResource SidebarRowListStyle}">
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <Grid ToolTip="{Binding Summary}">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <Path Data="{StaticResource Icon.Bookmark}" Style="{StaticResource SidebarRowIconStyle}"/>
-                                                    <TextBlock Grid.Column="1" Text="{Binding DisplayName}" Style="{StaticResource SidebarRowLabelStyle}" MaxWidth="130"/>
-                                                    <TextBlock Grid.Column="2" Text="{Binding Summary}" Style="{StaticResource SidebarRowSubStyle}"/>
-                                                    <Button Grid.Column="3"
-                                                            Command="{Binding DataContext.History.RemoveSavedSearchCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                            CommandParameter="{Binding}"
-                                                            Style="{StaticResource SidebarRowActionButtonStyle}"
-                                                            ToolTip="Remove saved search" AutomationProperties.Name="Remove saved search">
-                                                        <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon12Style}"/>
-                                                    </Button>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
-                                    </ListBox>
-                                    <Grid Margin="0,2,0,0" MinHeight="28">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Button Command="{Binding History.SavedSearchList.PreviousPageCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                                ToolTip="Previous page" AutomationProperties.Name="Previous page"
-                                                Visibility="{Binding History.SavedSearchList.IsPagerVisible, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.ChevronLeft}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.5"/>
-                                        </Button>
-                                        <TextBlock Grid.Column="1" Text="{Binding History.SavedSearchList.PageSummaryText}"
-                                                   Style="{StaticResource SidebarPagerTextStyle}" FontSize="12" Margin="4,0"
-                                                   Foreground="{DynamicResource Atlas.Ink2Brush}"/>
-                                        <Button Grid.Column="2" Command="{Binding History.SavedSearchList.NextPageCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                                ToolTip="Next page" AutomationProperties.Name="Next page"
-                                                Visibility="{Binding History.SavedSearchList.IsPagerVisible, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.ChevronRight}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.5"/>
-                                        </Button>
-                                        <StackPanel Grid.Column="4" Orientation="Horizontal">
-                                            <Button Content="Clear all" Command="{Binding History.ClearSavedSearchesCommand}"
-                                                    Style="{StaticResource UnderlineLinkButtonStyle}" AutomationProperties.Name="Clear saved searches"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
+                                <ListBox ItemsSource="{Binding History.SavedSearchList.Items}"
+                                         SelectedItem="{Binding Search.SelectedSavedSearch, Mode=TwoWay}"
+                                         Style="{StaticResource SidebarRowListStyle}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ToolTip="{Binding Summary}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Path Data="{StaticResource Icon.Bookmark}" Style="{StaticResource SidebarRowIconStyle}"/>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,3">
+                                                    <TextBlock Text="{Binding DisplayName}" Style="{StaticResource SidebarRowLabelStyle}" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding Summary}" Style="{StaticResource SidebarRowSubStyle}" Margin="0,1,0,0"/>
+                                                </StackPanel>
+                                                <Button Grid.Column="2"
+                                                        Command="{Binding DataContext.History.RemoveSavedSearchCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                        CommandParameter="{Binding}"
+                                                        Style="{StaticResource SidebarRowActionButtonStyle}"
+                                                        ToolTip="Remove saved search" AutomationProperties.Name="Remove saved search">
+                                                    <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon12Style}"/>
+                                                </Button>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
                                 <StackPanel Visibility="{Binding History.SavedSearchList.IsEmpty, Converter={StaticResource BoolToVisibility}}">
                                     <Grid MinHeight="30" Margin="10,4,10,4">
                                         <Grid.ColumnDefinitions>
@@ -600,91 +505,54 @@
                                     </Grid>
                                 </StackPanel>
                             </Grid>
-                        </Expander>
+                        </ScrollViewer>
+                    </DockPanel>
 
-                        <Expander x:Name="FavoritesSection" Style="{StaticResource SidebarSectionStyle}" IsExpanded="False">
-                            <Expander.Header>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="FAVORITES" Style="{StaticResource SidebarSectionTitleStyle}"/>
-                                    <TextBlock Text="{Binding History.FavoriteResultList.CountText}" Style="{StaticResource SidebarSectionCountStyle}"
-                                               Visibility="{Binding History.FavoriteResultList.HasContent, Converter={StaticResource BoolToVisibility}}"/>
-                                </StackPanel>
-                            </Expander.Header>
-
+                    <DockPanel x:Name="FavoritesSection" Visibility="Collapsed">
+                        <DockPanel DockPanel.Dock="Top" Margin="6,0,2,4" MinHeight="34">
+                            <TextBlock Text="Favorites" Style="{StaticResource SidebarSectionTitleStyle}"/>
+                            <TextBlock Text="{Binding History.FavoriteResultList.CountText}" Style="{StaticResource SidebarSectionCountStyle}"/>
+                        </DockPanel>
+                        <ContentControl Style="{StaticResource SidebarFilterStyle}"
+                                        DataContext="{Binding History.FavoriteResultList}" Content="Filter favorites"/>
+                        <ContentControl Style="{StaticResource SidebarPagerStyle}"
+                                        Tag="{Binding History.FavoriteResultList}">
+                            <Button Content="Clear all" Command="{Binding History.ClearFavoriteResultsCommand}"
+                                    Style="{StaticResource UnderlineLinkButtonStyle}" AutomationProperties.Name="Clear favorites"/>
+                        </ContentControl>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                             <Grid>
-                                <StackPanel Visibility="{Binding History.FavoriteResultList.HasContent, Converter={StaticResource BoolToVisibility}}">
-                                    <Grid Margin="2,2,2,4">
-                                        <TextBox Text="{Binding History.FavoriteResultList.SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                                 Style="{StaticResource SidebarFilterBoxStyle}"
-                                                 ui:ControlHelper.PlaceholderText="Filter favorites"
-                                                 AutomationProperties.Name="Filter favorites"/>
-                                        <Path Data="{StaticResource Icon.Search}" Style="{StaticResource LineIcon14Style}"
-                                              HorizontalAlignment="Left" Margin="8,0,0,0"
-                                              TextElement.Foreground="{DynamicResource Atlas.Ink3Brush}"/>
-                                        <Button Command="{Binding History.FavoriteResultList.ClearSearchCommand}"
-                                                Style="{StaticResource SidebarMiniButtonStyle}"
-                                                HorizontalAlignment="Right" Margin="0,0,3,0" ToolTip="Clear filter"
-                                                Visibility="{Binding History.FavoriteResultList.HasSearchText, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon12Style}"/>
-                                        </Button>
-                                    </Grid>
-                                    <ItemsControl ItemsSource="{Binding History.FavoriteResultList.Items}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Button Command="{Binding DataContext.Search.OpenFavoriteResultCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                        CommandParameter="{Binding}"
-                                                        Style="{StaticResource SidebarRowButtonStyle}"
-                                                        ToolTip="{Binding Path}">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                            <ColumnDefinition Width="*"/>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <Path Data="{StaticResource Icon.Star}" Style="{StaticResource SidebarRowIconStyle}"
-                                                              StrokeThickness="1.2" Stroke="{DynamicResource Atlas.WarmBrush}"/>
-                                                        <TextBlock Grid.Column="1" Text="{Binding DisplayName}" Style="{StaticResource SidebarRowLabelStyle}" MaxWidth="130"/>
-                                                        <TextBlock Grid.Column="2" Text="{Binding Folder}" Style="{StaticResource SidebarRowSubStyle}"/>
-                                                        <Button Grid.Column="3"
-                                                                Command="{Binding DataContext.History.RemoveFavoriteResultCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                                CommandParameter="{Binding}"
-                                                                Style="{StaticResource SidebarRowActionButtonStyle}"
-                                                                ToolTip="Remove favorite" AutomationProperties.Name="Remove favorite">
-                                                            <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon12Style}"/>
-                                                        </Button>
-                                                    </Grid>
-                                                </Button>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <Grid Margin="0,2,0,0" MinHeight="28">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Button Command="{Binding History.FavoriteResultList.PreviousPageCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                                ToolTip="Previous page" AutomationProperties.Name="Previous page"
-                                                Visibility="{Binding History.FavoriteResultList.IsPagerVisible, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.ChevronLeft}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.5"/>
-                                        </Button>
-                                        <TextBlock Grid.Column="1" Text="{Binding History.FavoriteResultList.PageSummaryText}"
-                                                   Style="{StaticResource SidebarPagerTextStyle}" FontSize="12" Margin="4,0"
-                                                   Foreground="{DynamicResource Atlas.Ink2Brush}"/>
-                                        <Button Grid.Column="2" Command="{Binding History.FavoriteResultList.NextPageCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                                ToolTip="Next page" AutomationProperties.Name="Next page"
-                                                Visibility="{Binding History.FavoriteResultList.IsPagerVisible, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.ChevronRight}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.5"/>
-                                        </Button>
-                                        <StackPanel Grid.Column="4" Orientation="Horizontal">
-                                            <Button Content="Clear all" Command="{Binding History.ClearFavoriteResultsCommand}"
-                                                    Style="{StaticResource UnderlineLinkButtonStyle}" AutomationProperties.Name="Clear favorites"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding History.FavoriteResultList.Items}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Command="{Binding DataContext.Search.OpenFavoriteResultCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Style="{StaticResource SidebarRowButtonStyle}"
+                                                    ToolTip="{Binding Path}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Path Data="{StaticResource Icon.Star}" Style="{StaticResource SidebarRowIconStyle}"
+                                                          StrokeThickness="1.2" Stroke="{DynamicResource Atlas.WarmBrush}"/>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,3">
+                                                        <TextBlock Text="{Binding DisplayName}" Style="{StaticResource SidebarRowLabelStyle}" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="{Binding Folder}" Style="{StaticResource SidebarRowSubStyle}" Margin="0,1,0,0"/>
+                                                    </StackPanel>
+                                                    <Button Grid.Column="2"
+                                                            Command="{Binding DataContext.History.RemoveFavoriteResultCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            CommandParameter="{Binding}"
+                                                            Style="{StaticResource SidebarRowActionButtonStyle}"
+                                                            ToolTip="Remove favorite" AutomationProperties.Name="Remove favorite">
+                                                        <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon12Style}"/>
+                                                    </Button>
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                                 <StackPanel Visibility="{Binding History.FavoriteResultList.IsEmpty, Converter={StaticResource BoolToVisibility}}">
                                     <Grid MinHeight="30" Margin="10,4,10,4">
                                         <Grid.ColumnDefinitions>
@@ -697,118 +565,80 @@
                                     </Grid>
                                 </StackPanel>
                             </Grid>
-                        </Expander>
+                        </ScrollViewer>
+                    </DockPanel>
 
-                        <Expander x:Name="WorkspacesSection" Style="{StaticResource SidebarSectionStyle}" IsExpanded="False">
-                            <Expander.Header>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="WORKSPACES" Style="{StaticResource SidebarSectionTitleStyle}"/>
-                                    <TextBlock Text="{Binding History.WorkspaceList.CountText}" Style="{StaticResource SidebarSectionCountStyle}"
-                                               Visibility="{Binding History.WorkspaceList.HasContent, Converter={StaticResource BoolToVisibility}}"/>
-                                </StackPanel>
-                            </Expander.Header>
-                            <Expander.Tag>
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Command="{Binding History.ImportWorkspaceCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                            ToolTip="Import workspace" AutomationProperties.Name="Import workspace">
-                                        <ui:FontIcon Glyph="&#xE8B5;" FontSize="12"/>
-                                    </Button>
-                                    <Button Command="{Binding History.ExportAllWorkspacesCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                            ToolTip="Export workspaces" AutomationProperties.Name="Export workspaces">
-                                        <ui:FontIcon Glyph="&#xE8B6;" FontSize="12"/>
-                                    </Button>
-                                    <Button Command="{Binding Search.SaveWorkspaceCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                            ToolTip="Save current workspace" AutomationProperties.Name="Save current workspace">
-                                        <Path Data="{StaticResource Icon.Plus}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.4"/>
-                                    </Button>
-                                </StackPanel>
-                            </Expander.Tag>
+                    <DockPanel x:Name="WorkspacesSection" Visibility="Collapsed">
+                        <DockPanel DockPanel.Dock="Top" Margin="6,0,2,4" MinHeight="34">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Command="{Binding History.ImportWorkspaceCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
+                                        ToolTip="Import workspace" AutomationProperties.Name="Import workspace">
+                                    <ui:FontIcon Glyph="&#xE8B5;" FontSize="12"/>
+                                </Button>
+                                <Button Command="{Binding History.ExportAllWorkspacesCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
+                                        ToolTip="Export workspaces" AutomationProperties.Name="Export workspaces">
+                                    <ui:FontIcon Glyph="&#xE8B6;" FontSize="12"/>
+                                </Button>
+                                <Button Command="{Binding Search.SaveWorkspaceCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
+                                        ToolTip="Save current workspace" AutomationProperties.Name="Save current workspace">
+                                    <Path Data="{StaticResource Icon.Plus}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.4"/>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Text="Workspaces" Style="{StaticResource SidebarSectionTitleStyle}"/>
+                            <TextBlock Text="{Binding History.WorkspaceList.CountText}" Style="{StaticResource SidebarSectionCountStyle}"/>
+                        </DockPanel>
+                        <ContentControl Style="{StaticResource SidebarFilterStyle}"
+                                        DataContext="{Binding History.WorkspaceList}" Content="Filter workspaces"/>
+                        <ContentControl Style="{StaticResource SidebarPagerStyle}"
+                                        Tag="{Binding History.WorkspaceList}">
+                            <Button Content="Clear all" Command="{Binding History.ClearWorkspacesCommand}"
+                                    Style="{StaticResource UnderlineLinkButtonStyle}" AutomationProperties.Name="Clear workspaces"/>
+                        </ContentControl>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                             <Grid>
-                                <StackPanel Visibility="{Binding History.WorkspaceList.HasContent, Converter={StaticResource BoolToVisibility}}">
-                                    <Grid Margin="2,2,2,4">
-                                        <TextBox Text="{Binding History.WorkspaceList.SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                                 Style="{StaticResource SidebarFilterBoxStyle}"
-                                                 ui:ControlHelper.PlaceholderText="Filter workspaces"
-                                                 AutomationProperties.Name="Filter workspaces"/>
-                                        <Path Data="{StaticResource Icon.Search}" Style="{StaticResource LineIcon14Style}"
-                                              HorizontalAlignment="Left" Margin="8,0,0,0"
-                                              TextElement.Foreground="{DynamicResource Atlas.Ink3Brush}"/>
-                                        <Button Command="{Binding History.WorkspaceList.ClearSearchCommand}"
-                                                Style="{StaticResource SidebarMiniButtonStyle}"
-                                                HorizontalAlignment="Right" Margin="0,0,3,0" ToolTip="Clear filter"
-                                                Visibility="{Binding History.WorkspaceList.HasSearchText, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon12Style}"/>
-                                        </Button>
-                                    </Grid>
-                                    <ListBox ItemsSource="{Binding History.WorkspaceList.Items}"
-                                             SelectedItem="{Binding Search.SelectedWorkspace, Mode=TwoWay}"
-                                             Style="{StaticResource SidebarRowListStyle}">
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <Grid ToolTip="{Binding Summary}">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <Path Data="{StaticResource Icon.Grid}" Style="{StaticResource SidebarRowIconStyle}"/>
-                                                    <TextBlock Grid.Column="1" Text="{Binding DisplayName}" Style="{StaticResource SidebarRowLabelStyle}" MaxWidth="110"/>
-                                                    <TextBlock Grid.Column="2" Text="{Binding Search.DisplayName}" Style="{StaticResource SidebarRowSubStyle}"/>
-                                                    <Button Grid.Column="3"
-                                                            Command="{Binding DataContext.History.ToggleWorkspaceRunOnLoadCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                            CommandParameter="{Binding}"
-                                                            Style="{StaticResource SidebarRowActionButtonStyle}"
-                                                            ToolTip="{Binding RunOnLoadActionText}">
-                                                        <ui:FontIcon Glyph="{Binding RunOnLoadGlyph}" FontSize="11"/>
-                                                    </Button>
-                                                    <Button Grid.Column="4"
-                                                            Command="{Binding DataContext.History.ExportWorkspaceCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                            CommandParameter="{Binding}"
-                                                            Style="{StaticResource SidebarRowActionButtonStyle}"
-                                                            ToolTip="Export workspace" AutomationProperties.Name="Export workspace">
-                                                        <ui:FontIcon Glyph="&#xE8B6;" FontSize="11"/>
-                                                    </Button>
-                                                    <Button Grid.Column="5"
-                                                            Command="{Binding DataContext.History.RemoveWorkspaceCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                            CommandParameter="{Binding}"
-                                                            Style="{StaticResource SidebarRowActionButtonStyle}"
-                                                            ToolTip="Remove workspace" AutomationProperties.Name="Remove workspace">
-                                                        <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon12Style}"/>
-                                                    </Button>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
-                                    </ListBox>
-                                    <Grid Margin="0,2,0,0" MinHeight="28">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Button Command="{Binding History.WorkspaceList.PreviousPageCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                                ToolTip="Previous page" AutomationProperties.Name="Previous page"
-                                                Visibility="{Binding History.WorkspaceList.IsPagerVisible, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.ChevronLeft}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.5"/>
-                                        </Button>
-                                        <TextBlock Grid.Column="1" Text="{Binding History.WorkspaceList.PageSummaryText}"
-                                                   Style="{StaticResource SidebarPagerTextStyle}" FontSize="12" Margin="4,0"
-                                                   Foreground="{DynamicResource Atlas.Ink2Brush}"/>
-                                        <Button Grid.Column="2" Command="{Binding History.WorkspaceList.NextPageCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                                ToolTip="Next page" AutomationProperties.Name="Next page"
-                                                Visibility="{Binding History.WorkspaceList.IsPagerVisible, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.ChevronRight}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.5"/>
-                                        </Button>
-                                        <StackPanel Grid.Column="4" Orientation="Horizontal">
-                                            <Button Content="Clear all" Command="{Binding History.ClearWorkspacesCommand}"
-                                                    Style="{StaticResource UnderlineLinkButtonStyle}" AutomationProperties.Name="Clear workspaces"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
+                                <ListBox ItemsSource="{Binding History.WorkspaceList.Items}"
+                                         SelectedItem="{Binding Search.SelectedWorkspace, Mode=TwoWay}"
+                                         Style="{StaticResource SidebarRowListStyle}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ToolTip="{Binding Summary}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Path Data="{StaticResource Icon.Grid}" Style="{StaticResource SidebarRowIconStyle}"/>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,3">
+                                                    <TextBlock Text="{Binding DisplayName}" Style="{StaticResource SidebarRowLabelStyle}" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding Search.DisplayName}" Style="{StaticResource SidebarRowSubStyle}" Margin="0,1,0,0"/>
+                                                </StackPanel>
+                                                <Button Grid.Column="2"
+                                                        Command="{Binding DataContext.History.ToggleWorkspaceRunOnLoadCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                        CommandParameter="{Binding}"
+                                                        Style="{StaticResource SidebarRowActionButtonStyle}"
+                                                        ToolTip="{Binding RunOnLoadActionText}">
+                                                    <ui:FontIcon Glyph="{Binding RunOnLoadGlyph}" FontSize="11"/>
+                                                </Button>
+                                                <Button Grid.Column="3"
+                                                        Command="{Binding DataContext.History.ExportWorkspaceCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                        CommandParameter="{Binding}"
+                                                        Style="{StaticResource SidebarRowActionButtonStyle}"
+                                                        ToolTip="Export workspace" AutomationProperties.Name="Export workspace">
+                                                    <ui:FontIcon Glyph="&#xE8B6;" FontSize="11"/>
+                                                </Button>
+                                                <Button Grid.Column="4"
+                                                        Command="{Binding DataContext.History.RemoveWorkspaceCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                        CommandParameter="{Binding}"
+                                                        Style="{StaticResource SidebarRowActionButtonStyle}"
+                                                        ToolTip="Remove workspace" AutomationProperties.Name="Remove workspace">
+                                                    <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon12Style}"/>
+                                                </Button>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
                                 <StackPanel Visibility="{Binding History.WorkspaceList.IsEmpty, Converter={StaticResource BoolToVisibility}}">
                                     <Button Command="{Binding Search.SaveWorkspaceCommand}" Style="{StaticResource SidebarRowButtonStyle}" Foreground="{DynamicResource Atlas.Ink2Brush}" FontSize="12.5">
                                         <StackPanel Orientation="Horizontal">
@@ -825,104 +655,65 @@
                                     </Button>
                                 </StackPanel>
                             </Grid>
-                        </Expander>
+                        </ScrollViewer>
+                    </DockPanel>
 
-                        <Expander x:Name="IndexSection" Style="{StaticResource SidebarSectionStyle}" IsExpanded="False">
-                            <Expander.Header>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="INDEXED LOCATIONS" Style="{StaticResource SidebarSectionTitleStyle}"/>
-                                    <TextBlock Text="{Binding Index.IndexedLocationList.CountText}" Style="{StaticResource SidebarSectionCountStyle}"
-                                               Visibility="{Binding Index.IndexedLocationList.HasContent, Converter={StaticResource BoolToVisibility}}"/>
-                                </StackPanel>
-                            </Expander.Header>
-                            <Expander.Tag>
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Click="OnManageIndexesClick" Style="{StaticResource SidebarMiniButtonStyle}"
-                                            ToolTip="Manage indexed locations" AutomationProperties.Name="Manage indexed locations">
-                                        <Path Data="{StaticResource Icon.Sliders}" Style="{StaticResource LineIcon14Style}"/>
-                                    </Button>
-                                    <Button Command="{Binding Index.AddCurrentFolderToIndexCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                            ToolTip="Add current folder to index" AutomationProperties.Name="Add current folder to index">
-                                        <Path Data="{StaticResource Icon.Plus}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.4"/>
-                                    </Button>
-                                </StackPanel>
-                            </Expander.Tag>
+                    <DockPanel x:Name="IndexedSection" Visibility="Collapsed">
+                        <DockPanel DockPanel.Dock="Top" Margin="6,0,2,4" MinHeight="34">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Click="OnManageIndexesClick" Style="{StaticResource SidebarMiniButtonStyle}"
+                                        ToolTip="Manage indexed locations" AutomationProperties.Name="Manage indexed locations">
+                                    <Path Data="{StaticResource Icon.Sliders}" Style="{StaticResource LineIcon14Style}"/>
+                                </Button>
+                                <Button Command="{Binding Index.AddCurrentFolderToIndexCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
+                                        ToolTip="Add current folder to index" AutomationProperties.Name="Add current folder to index">
+                                    <Path Data="{StaticResource Icon.Plus}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.4"/>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Text="Indexed" Style="{StaticResource SidebarSectionTitleStyle}"/>
+                            <TextBlock Text="{Binding Index.IndexedLocationList.CountText}" Style="{StaticResource SidebarSectionCountStyle}"/>
+                        </DockPanel>
+                        <ContentControl Style="{StaticResource SidebarFilterStyle}"
+                                        DataContext="{Binding Index.IndexedLocationList}" Content="Filter indexed locations"/>
+                        <ContentControl Style="{StaticResource SidebarPagerStyle}"
+                                        Tag="{Binding Index.IndexedLocationList}">
+                            <Button Content="Manage" Click="OnManageIndexesClick"
+                                    Style="{StaticResource UnderlineLinkButtonStyle}" AutomationProperties.Name="Manage indexed locations"/>
+                        </ContentControl>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                             <Grid>
-                                <StackPanel Visibility="{Binding Index.IndexedLocationList.HasContent, Converter={StaticResource BoolToVisibility}}">
-                                    <Grid Margin="2,2,2,4">
-                                        <TextBox Text="{Binding Index.IndexedLocationList.SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                                 Style="{StaticResource SidebarFilterBoxStyle}"
-                                                 ui:ControlHelper.PlaceholderText="Filter indexed locations"
-                                                 AutomationProperties.Name="Filter indexed locations"/>
-                                        <Path Data="{StaticResource Icon.Search}" Style="{StaticResource LineIcon14Style}"
-                                              HorizontalAlignment="Left" Margin="8,0,0,0"
-                                              TextElement.Foreground="{DynamicResource Atlas.Ink3Brush}"/>
-                                        <Button Command="{Binding Index.IndexedLocationList.ClearSearchCommand}"
-                                                Style="{StaticResource SidebarMiniButtonStyle}"
-                                                HorizontalAlignment="Right" Margin="0,0,3,0" ToolTip="Clear filter"
-                                                Visibility="{Binding Index.IndexedLocationList.HasSearchText, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon12Style}"/>
-                                        </Button>
-                                    </Grid>
-                                    <ListBox ItemsSource="{Binding Index.IndexedLocationList.Items}"
-                                             SelectedItem="{Binding Index.SelectedIndexedLocation, Mode=TwoWay}"
-                                             Style="{StaticResource SidebarRowListStyle}">
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <Grid ToolTip="{Binding Root}" Margin="0,3">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <Path Data="{StaticResource Icon.Database}" Style="{StaticResource SidebarRowIconStyle}"
-                                                          StrokeThickness="1.2" VerticalAlignment="Top" Margin="0,1,10,0"/>
-                                                    <StackPanel Grid.Column="1">
-                                                        <DockPanel>
-                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding LastIndexedSummary}"
-                                                                       Style="{StaticResource SidebarRowSubStyle}"/>
-                                                            <TextBlock Text="{Binding DisplayName}" Style="{StaticResource SidebarRowLabelStyle}"/>
-                                                        </DockPanel>
-                                                        <WrapPanel>
-                                                            <Border Style="{StaticResource IndexStatusBadgeStyle}" Margin="0,3,4,1">
-                                                                <TextBlock Text="{Binding RuntimeStatusSummary}" Style="{StaticResource IndexStatusBadgeTextStyle}"/>
-                                                            </Border>
-                                                            <Border Style="{StaticResource WatchStatusBadgeStyle}" Margin="0,3,0,1">
-                                                                <TextBlock Text="{Binding WatchSummary}" Style="{StaticResource IndexStatusBadgeTextStyle}"/>
-                                                            </Border>
-                                                        </WrapPanel>
-                                                        <TextBlock Text="{Binding Summary}" Style="{StaticResource SidebarRowSubStyle}" Margin="0,1,0,0" FontSize="11"/>
-                                                    </StackPanel>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
-                                    </ListBox>
-                                    <Grid Margin="0,2,0,0" MinHeight="28">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Button Command="{Binding Index.IndexedLocationList.PreviousPageCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                                ToolTip="Previous page" AutomationProperties.Name="Previous page"
-                                                Visibility="{Binding Index.IndexedLocationList.IsPagerVisible, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.ChevronLeft}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.5"/>
-                                        </Button>
-                                        <TextBlock Grid.Column="1" Text="{Binding Index.IndexedLocationList.PageSummaryText}"
-                                                   Style="{StaticResource SidebarPagerTextStyle}" FontSize="12" Margin="4,0"
-                                                   Foreground="{DynamicResource Atlas.Ink2Brush}"/>
-                                        <Button Grid.Column="2" Command="{Binding Index.IndexedLocationList.NextPageCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
-                                                ToolTip="Next page" AutomationProperties.Name="Next page"
-                                                Visibility="{Binding Index.IndexedLocationList.IsPagerVisible, Converter={StaticResource BoolToVisibility}}">
-                                            <Path Data="{StaticResource Icon.ChevronRight}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.5"/>
-                                        </Button>
-                                        <StackPanel Grid.Column="4" Orientation="Horizontal">
-                                            <Button Content="Manage" Click="OnManageIndexesClick"
-                                                    Style="{StaticResource UnderlineLinkButtonStyle}" AutomationProperties.Name="Manage indexed locations"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
+                                <ListBox ItemsSource="{Binding Index.IndexedLocationList.Items}"
+                                         SelectedItem="{Binding Index.SelectedIndexedLocation, Mode=TwoWay}"
+                                         Style="{StaticResource SidebarRowListStyle}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ToolTip="{Binding Root}" Margin="0,3">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Path Data="{StaticResource Icon.Database}" Style="{StaticResource SidebarRowIconStyle}"
+                                                      StrokeThickness="1.2" VerticalAlignment="Top" Margin="0,1,10,0"/>
+                                                <StackPanel Grid.Column="1">
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding LastIndexedSummary}"
+                                                                   Style="{StaticResource SidebarRowSubStyle}"/>
+                                                        <TextBlock Text="{Binding DisplayName}" Style="{StaticResource SidebarRowLabelStyle}"/>
+                                                    </DockPanel>
+                                                    <WrapPanel>
+                                                        <Border Style="{StaticResource IndexStatusBadgeStyle}" Margin="0,3,4,1">
+                                                            <TextBlock Text="{Binding RuntimeStatusSummary}" Style="{StaticResource IndexStatusBadgeTextStyle}"/>
+                                                        </Border>
+                                                        <Border Style="{StaticResource WatchStatusBadgeStyle}" Margin="0,3,0,1">
+                                                            <TextBlock Text="{Binding WatchSummary}" Style="{StaticResource IndexStatusBadgeTextStyle}"/>
+                                                        </Border>
+                                                    </WrapPanel>
+                                                    <TextBlock Text="{Binding Summary}" Style="{StaticResource SidebarRowSubStyle}" Margin="0,1,0,0" FontSize="11"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
                                 <StackPanel Visibility="{Binding Index.IndexedLocationList.IsEmpty, Converter={StaticResource BoolToVisibility}}">
                                     <Button Command="{Binding Index.AddCurrentFolderToIndexCommand}" Style="{StaticResource SidebarRowButtonStyle}" Foreground="{DynamicResource Atlas.AccentBrush}" FontWeight="SemiBold" FontSize="12.5">
                                         <StackPanel Orientation="Horizontal">
@@ -939,59 +730,17 @@
                                     </Button>
                                 </StackPanel>
                             </Grid>
-                        </Expander>
-                    </StackPanel>
-                </ScrollViewer>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Grid>
             </DockPanel>
 
-            <!-- ===== Sidebar (icon rail) ===== -->
-            <DockPanel Grid.Column="0" Margin="8,6,8,10" HorizontalAlignment="Center"
-                       Visibility="{Binding Settings.IsSidebarCollapsed, Converter={StaticResource BoolToVisibility}}">
-                <StackPanel DockPanel.Dock="Bottom">
-                    <Border Height="1" Background="{DynamicResource Atlas.LineBrush}" Margin="0,0,0,8"/>
-                    <Button Click="OnWorkflowsClick" Style="{StaticResource RailButtonStyle}"
-                            ToolTip="Workflows" AutomationProperties.Name="Workflows">
-                        <Path Data="{StaticResource Icon.Workflow}" Style="{StaticResource LineIconStyle}"/>
-                    </Button>
-                    <Button Click="OnSettingsClick" Style="{StaticResource RailButtonStyle}"
-                            ToolTip="Settings" AutomationProperties.Name="Settings">
-                        <Path Data="{StaticResource Icon.Sliders}" Style="{StaticResource LineIconStyle}"/>
-                    </Button>
-                </StackPanel>
-                <StackPanel>
-                    <Button Click="OnRailSectionClick" Tag="LocationsSection" Style="{StaticResource RailButtonStyle}"
-                            ToolTip="Locations" AutomationProperties.Name="Locations">
-                        <Path Data="{StaticResource Icon.Folder}" Style="{StaticResource LineIconStyle}"/>
-                    </Button>
-                    <Button Click="OnRailSectionClick" Tag="RecentSection" Style="{StaticResource RailButtonStyle}"
-                            ToolTip="Recent folders" AutomationProperties.Name="Recent folders">
-                        <Path Data="{StaticResource Icon.Clock}" Style="{StaticResource LineIconStyle}"/>
-                    </Button>
-                    <Button Click="OnRailSectionClick" Tag="SavedSection" Style="{StaticResource RailButtonStyle}"
-                            ToolTip="Saved searches" AutomationProperties.Name="Saved searches">
-                        <Path Data="{StaticResource Icon.Bookmark}" Style="{StaticResource LineIconStyle}"/>
-                    </Button>
-                    <Button Click="OnRailSectionClick" Tag="FavoritesSection" Style="{StaticResource RailButtonStyle}"
-                            ToolTip="Favorites" AutomationProperties.Name="Favorites">
-                        <Path Data="{StaticResource Icon.Star}" Style="{StaticResource LineIconStyle}" StrokeThickness="1.2"/>
-                    </Button>
-                    <Button Click="OnRailSectionClick" Tag="WorkspacesSection" Style="{StaticResource RailButtonStyle}"
-                            ToolTip="Workspaces" AutomationProperties.Name="Workspaces">
-                        <Path Data="{StaticResource Icon.Grid}" Style="{StaticResource LineIconStyle}"/>
-                    </Button>
-                    <Button Click="OnRailSectionClick" Tag="IndexSection" Style="{StaticResource RailButtonStyle}"
-                            ToolTip="Indexed locations" AutomationProperties.Name="Indexed locations">
-                        <Path Data="{StaticResource Icon.Database}" Style="{StaticResource LineIconStyle}" StrokeThickness="1.2"/>
-                    </Button>
-                </StackPanel>
-            </DockPanel>
-
-            <GridSplitter x:Name="SidebarSplitter" Grid.Column="1"
-                          Style="{StaticResource SidebarGridSplitterStyle}"
+            <GridSplitter x:Name="SidebarSplitter" Grid.Column="2" Style="{StaticResource SidebarGridSplitterStyle}"
+                          AutomationProperties.Name="Resize sidebar" MouseDoubleClick="OnSidebarSplitterDoubleClick"
                           Visibility="{Binding Settings.IsSidebarExpanded, Converter={StaticResource BoolToVisibility}}"/>
 
             <!-- ===== Main surface ===== -->
-            <Border Grid.Column="2" Style="{StaticResource MainSurfaceStyle}">
+            <Border Grid.Column="3" Style="{StaticResource MainSurfaceStyle}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -1007,7 +756,8 @@
                     <Grid Grid.Row="0" Margin="{DynamicResource AppDensity.SearchRowMargin}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="0.6*" MinWidth="140" MaxWidth="340"/>
-                            <ColumnDefinition Width="*" MinWidth="370"/>
+                            <!-- Leave room for the search actions beside the open sidebar. -->
+                            <ColumnDefinition Width="*" MinWidth="280"/>
                             <ColumnDefinition Width="0.35*" MinWidth="100" MaxWidth="220"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>

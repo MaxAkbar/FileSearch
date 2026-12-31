@@ -36,6 +36,7 @@ public sealed class BindingPathAuditTests
         typeof(RegexTestMatchViewModel),
         typeof(SavedSearchSettings),
         typeof(SidebarScopeItem),
+        typeof(PagedSidebarList<string>),
         typeof(SearchScope),
         typeof(WorkflowLibraryItemViewModel),
         typeof(WorkflowStepViewModel),

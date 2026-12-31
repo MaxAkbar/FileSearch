@@ -15,16 +15,17 @@ namespace FileSearch.Gui;
 
 public partial class MainWindow : Window
 {
-    private const double SidebarRailWidth = 56;
-
     private System.Windows.Point _resultsDragStartPoint;
-    private GridLength? _expandedSidebarWidth;
+    private FrameworkElement _activeSidebarSection;
 
     public MainWindow()
     {
         InitializeComponent();
+        _activeSidebarSection = FoldersSection;
         DataContextChanged += OnDataContextChanged;
         PreviewKeyDown += OnMainWindowPreviewKeyDown;
+        ShellRoot.SizeChanged += (_, _) => UpdateSidebarBounds();
+        SidebarSplitter.IsVisibleChanged += (_, _) => UpdateSidebarBounds();
         ResultsArea.SizeChanged += OnResultsAreaSizeChanged;
     }
 
@@ -175,52 +176,50 @@ public partial class MainWindow : Window
             toggle.IsChecked = false;
     }
 
-    // Icon-rail buttons reopen the sidebar on their section (name in Tag).
-    private void OnRailSectionClick(object sender, RoutedEventArgs e)
+    private void OnRailSectionToggled(object sender, RoutedEventArgs e)
     {
+        // A visibility change (including the title-bar toggle) also updates the
+        // button via its binding. Only act on toggles initiated on the rail.
         if (DataContext is not MainViewModel viewModel ||
-            sender is not FrameworkElement { Tag: string sectionName } ||
-            FindName(sectionName) is not Expander section)
+            e.OriginalSource is not ToggleButton { CommandParameter: FrameworkElement section } button ||
+            button.IsChecked == section.IsVisible)
+            return;
+
+        if (button.IsChecked == false)
         {
+            viewModel.Settings.IsSidebarCollapsed = true;
             return;
         }
 
-        viewModel.Settings.IsSidebarCollapsed = false;
-        section.IsExpanded = true;
-        Dispatcher.BeginInvoke(() => section.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
+        if (_activeSidebarSection != section)
+        {
+            _activeSidebarSection.Visibility = Visibility.Collapsed;
+            _activeSidebarSection = section;
+            section.Visibility = Visibility.Visible;
+        }
+        viewModel.ExpandSidebarCommand.Execute(null);
     }
 
-    private void UpdateSidebarColumn(ApplicationSettingsViewModel settings)
+    private void OnSidebarPageChanged(object sender, RoutedEventArgs e)
     {
-        if (settings.IsSidebarCollapsed)
-        {
-            if (SidebarColumn.Width.Value > SidebarRailWidth)
-                _expandedSidebarWidth = SidebarColumn.Width;
-            SidebarColumn.MinWidth = SidebarRailWidth;
-            SidebarColumn.MaxWidth = SidebarRailWidth;
-            SidebarColumn.Width = new GridLength(SidebarRailWidth);
-        }
-        else
-        {
-            SidebarColumn.MinWidth = 220;
-            SidebarColumn.MaxWidth = 440;
-            if (_expandedSidebarWidth is { } width)
-                SidebarColumn.Width = width;
-            else
-                SidebarColumn.SetResourceReference(ColumnDefinition.WidthProperty, "AppDensity.SidebarColumnWidth");
-        }
-
-        if (DataContext is MainViewModel viewModel)
-            UpdatePreviewColumn(viewModel.Search);
+        if (sender is FrameworkElement { Parent: DockPanel pane })
+            pane.Children.OfType<ScrollViewer>().FirstOrDefault()?.ScrollToTop();
     }
 
-    private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private void UpdateSidebarBounds()
     {
-        if (sender is ApplicationSettingsViewModel settings &&
-            e.PropertyName == nameof(ApplicationSettingsViewModel.IsSidebarCollapsed))
-        {
-            UpdateSidebarColumn(settings);
-        }
+        // Limit only the layout bounds so WPF retains the chosen width across
+        // a collapse or a temporary reduction in the window size.
+        const double minimumSearchArea = 810;
+        var available = ShellRoot.ActualWidth - RailColumn.Width.Value - SidebarSplitter.Width - minimumSearchArea;
+        SidebarColumn.MinWidth = SidebarSplitter.IsVisible ? 220 : 0;
+        SidebarColumn.MaxWidth = SidebarSplitter.IsVisible ? Math.Clamp(available, 220, 440) : 0;
+    }
+
+    private void OnSidebarSplitterDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        SidebarColumn.SetResourceReference(ColumnDefinition.WidthProperty, "AppDensity.SidebarColumnWidth");
+        e.Handled = true;
     }
 
     // Preview code view: double-click opens the file at that line.
@@ -579,16 +578,11 @@ public partial class MainWindow : Window
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.OldValue is MainViewModel oldViewModel)
-        {
             oldViewModel.Search.PropertyChanged -= OnSearchPropertyChanged;
-            oldViewModel.Settings.PropertyChanged -= OnSettingsPropertyChanged;
-        }
 
         if (e.NewValue is MainViewModel newViewModel)
         {
             newViewModel.Search.PropertyChanged += OnSearchPropertyChanged;
-            newViewModel.Settings.PropertyChanged += OnSettingsPropertyChanged;
-            UpdateSidebarColumn(newViewModel.Settings);
             UpdatePreviewColumn(newViewModel.Search);
         }
     }

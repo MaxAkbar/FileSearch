@@ -70,7 +70,7 @@
     <SolidColorBrush x:Key="Atlas.HitInkBrush"     Color="{StaticResource Atlas.HitInkColor}"/>
     <sys:Boolean x:Key="AppStyle.BooleanTrue">True</sys:Boolean>
     <sys:String x:Key="AppStyle.BrandName">FileSearch</sys:String>
-    <GridLength x:Key="AppDensity.SidebarColumnWidth">248</GridLength>
+    <GridLength x:Key="AppDensity.SidebarColumnWidth">276</GridLength>
     <GridLength x:Key="AppDensity.PreviewColumnWidth">360</GridLength>
 
     <!-- ===== Typography (Windows fallbacks for the Atlas web fonts) ===== -->
@@ -596,10 +596,7 @@
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Padding" Value="0"/>
-        <!-- The sidebar sections scroll as a single surface, so the list must
-             not be a scroll host itself: drop the default template's
-             ScrollViewer (which would swallow mouse-wheel events even when it
-             has nothing to scroll) and size the list to its items. -->
+        <!-- The pane owns scrolling. A nested ScrollViewer would swallow wheel events. -->
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBox">
@@ -2045,7 +2042,26 @@
         <Setter Property="ResizeDirection" Value="Columns"/>
         <Setter Property="ShowsPreview" Value="False"/>
         <Setter Property="Cursor" Value="SizeWE"/>
-        <Setter Property="ToolTip" Value="Drag to resize sidebar"/>
+        <Setter Property="ToolTip" Value="Drag to resize the sidebar. Double-click to reset."/>
+        <Setter Property="KeyboardIncrement" Value="16"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="GridSplitter">
+                    <Grid Background="Transparent">
+                        <Border x:Name="Grip" Width="4" Height="36" CornerRadius="2"
+                                Background="{DynamicResource Atlas.Line2Brush}"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Grip" Property="Background" Value="{DynamicResource Atlas.AccentBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Grip" Property="Background" Value="{DynamicResource Atlas.AccentBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="PreviewGridSplitterStyle" TargetType="GridSplitter">
@@ -2163,97 +2179,19 @@
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
-    <!-- ===== Sidebar: section cards ===== -->
-    <Style x:Key="SidebarSectionHeaderToggleStyle" TargetType="ToggleButton">
-        <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Foreground" Value="{DynamicResource Atlas.Ink2Brush}"/>
-        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ToggleButton">
-                    <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="5"
-                            Padding="4,0" MinHeight="26" SnapsToDevicePixels="True"
-                            TextElement.Foreground="{TemplateBinding Foreground}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Path x:Name="Chevron" Data="{StaticResource Icon.ChevronDown}"
-                                  Style="{StaticResource LineIcon14Style}" StrokeThickness="1.5"
-                                  Margin="0,0,6,0" RenderTransformOrigin="0.5,0.5"/>
-                            <ContentPresenter Grid.Column="1" VerticalAlignment="Center"/>
-                        </Grid>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="bg" Property="Background" Value="{DynamicResource Atlas.HoverBrush}"/>
-                        </Trigger>
-                        <Trigger Property="IsChecked" Value="False">
-                            <Setter TargetName="Chevron" Property="RenderTransform">
-                                <Setter.Value>
-                                    <RotateTransform Angle="-90"/>
-                                </Setter.Value>
-                            </Setter>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!-- Collapsible sidebar card. Header = title row content; Tag = header
-         actions (e.g. the "+" button) placed at the right of the title row. -->
-    <Style x:Key="SidebarSectionStyle" TargetType="Expander">
-        <Setter Property="IsExpanded" Value="True"/>
-        <Setter Property="Margin" Value="{DynamicResource AppDensity.NavSectionMargin}"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Expander">
-                    <Border Background="{DynamicResource AppStyle.NavSectionBackground}"
-                            BorderBrush="{DynamicResource Atlas.LineBrush}"
-                            BorderThickness="{DynamicResource AppStyle.NavSectionBorderThickness}"
-                            CornerRadius="8" Padding="4,2,4,4" SnapsToDevicePixels="True"
-                            TextElement.Foreground="{DynamicResource Atlas.InkBrush}">
-                        <DockPanel>
-                            <Grid DockPanel.Dock="Top" MinHeight="30">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <ToggleButton Content="{TemplateBinding Header}"
-                                              IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
-                                              Style="{StaticResource SidebarSectionHeaderToggleStyle}"
-                                              Focusable="False" VerticalAlignment="Center" Margin="2,0"/>
-                                <ContentPresenter Grid.Column="1" Content="{TemplateBinding Tag}"
-                                                  VerticalAlignment="Center" Margin="0,0,2,0"/>
-                            </Grid>
-                            <ContentPresenter x:Name="Body" ContentSource="Content" Visibility="Collapsed"/>
-                        </DockPanel>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsExpanded" Value="True">
-                            <Setter TargetName="Body" Property="Visibility" Value="Visible"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
+    <!-- ===== Sidebar pane ===== -->
     <Style x:Key="SidebarSectionTitleStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontSize" Value="16"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Foreground" Value="{DynamicResource Atlas.Ink2Brush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Atlas.InkBrush}"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
     <Style x:Key="SidebarSectionCountStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="11.5"/>
+        <Setter Property="FontSize" Value="13"/>
         <Setter Property="Foreground" Value="{DynamicResource Atlas.Ink3Brush}"/>
-        <Setter Property="Margin" Value="6,0,0,0"/>
+        <Setter Property="Margin" Value="6,2,0,0"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
@@ -2276,8 +2214,8 @@
 
     <!-- Section filter box; the search glyph is overlaid at the left. -->
     <Style x:Key="SidebarFilterBoxStyle" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-        <Setter Property="MinHeight" Value="28"/>
-        <Setter Property="Padding" Value="26,4,24,3"/>
+        <Setter Property="MinHeight" Value="34"/>
+        <Setter Property="Padding" Value="30,4,26,3"/>
         <Setter Property="FontSize" Value="12.5"/>
         <Setter Property="Foreground" Value="{DynamicResource Atlas.InkBrush}"/>
         <Setter Property="Background" Value="{DynamicResource Atlas.SurfaceBrush}"/>
@@ -2285,6 +2223,58 @@
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
+
+    <!-- Each pane binds the same filter and pager to its own PagedSidebarList. -->
+    <ControlTemplate x:Key="SidebarFilterTemplate" TargetType="ContentControl">
+        <Grid Margin="2,0,2,8">
+            <TextBox x:Name="Filter" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                     Style="{StaticResource SidebarFilterBoxStyle}"
+                     AutomationProperties.Name="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"/>
+            <TextBlock x:Name="Hint" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
+                       Foreground="{DynamicResource Atlas.Ink3Brush}" FontSize="12.5" Margin="32,0,6,0"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsHitTestVisible="False" Visibility="Collapsed"/>
+            <Path Data="{StaticResource Icon.Search}" Style="{StaticResource LineIcon14Style}"
+                  HorizontalAlignment="Left" Margin="10,0,0,0" TextElement.Foreground="{DynamicResource Atlas.Ink3Brush}"/>
+            <Button x:Name="ClearFilter" Command="{Binding ClearSearchCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
+                    HorizontalAlignment="Right" Margin="0,0,4,0" ToolTip="Clear filter" AutomationProperties.Name="Clear filter">
+                <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon12Style}"/>
+            </Button>
+        </Grid>
+        <ControlTemplate.Triggers>
+            <Trigger SourceName="Filter" Property="Text" Value="">
+                <Setter TargetName="Hint" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <DataTrigger Binding="{Binding HasSearchText}" Value="False">
+                <Setter TargetName="ClearFilter" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <ControlTemplate x:Key="SidebarPagerTemplate" TargetType="ContentControl">
+        <Border BorderBrush="{DynamicResource Atlas.LineBrush}" BorderThickness="0,1,0,0" MinHeight="42" Margin="0,4,0,0">
+            <DockPanel VerticalAlignment="Center">
+                <ContentPresenter DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                <Grid DataContext="{TemplateBinding Tag}" HorizontalAlignment="Left">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Button Command="{Binding PreviousPageCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
+                            Width="28" Height="30" ToolTip="Previous page" AutomationProperties.Name="Previous page">
+                        <Path Data="{StaticResource Icon.ChevronLeft}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.5"/>
+                    </Button>
+                    <TextBlock Grid.Column="1" Text="{Binding PageSummaryText}" ToolTip="{Binding PageSummaryText}"
+                               Style="{StaticResource SidebarPagerTextStyle}" FontSize="12" Margin="3,0"
+                               Foreground="{DynamicResource Atlas.Ink2Brush}" AutomationProperties.LiveSetting="Polite"/>
+                    <Button Grid.Column="2" Command="{Binding NextPageCommand}" Style="{StaticResource SidebarMiniButtonStyle}"
+                            Width="28" Height="30" ToolTip="Next page" AutomationProperties.Name="Next page">
+                        <Path Data="{StaticResource Icon.ChevronRight}" Style="{StaticResource LineIcon14Style}" StrokeThickness="1.5"/>
+                    </Button>
+                </Grid>
+            </DockPanel>
+        </Border>
+    </ControlTemplate>
 
     <!-- Selectable sidebar row (recent folders, saved searches, workspaces,
          indexed locations): hover tint; selection = raised white row. -->
@@ -2429,17 +2419,49 @@
         <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
 
-    <!-- Bottom-of-sidebar command rows (Workflows, Settings, Help). -->
-    <Style x:Key="SidebarFooterButtonStyle" TargetType="Button" BasedOn="{StaticResource SidebarRowButtonStyle}">
-        <Setter Property="Foreground" Value="{DynamicResource Atlas.InkBrush}"/>
+    <!-- The rail stays available when the selected pane is hidden. -->
+    <Style x:Key="RailButtonStyle" TargetType="ButtonBase">
+        <Setter Property="Height" Value="56"/>
+        <Setter Property="Margin" Value="0,0,0,4"/>
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
+        <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ButtonBase">
+                    <Border x:Name="Tile" Background="{TemplateBinding Background}" CornerRadius="10"
+                            BorderThickness="1" BorderBrush="Transparent" TextElement.Foreground="{TemplateBinding Foreground}">
+                        <StackPanel VerticalAlignment="Center">
+                            <Path Style="{StaticResource LineIconStyle}" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                  Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.5"/>
+                            <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
+                                       TextAlignment="Center" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Background" Value="#1FFFFFFF"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Tile" Property="BorderBrush" Value="White"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
-    <!-- Icon rail (collapsed sidebar). -->
-    <Style x:Key="RailButtonStyle" TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
-        <Setter Property="Width" Value="40"/>
-        <Setter Property="Height" Value="36"/>
-        <Setter Property="Margin" Value="0,0,0,4"/>
-        <Setter Property="Foreground" Value="{DynamicResource Atlas.Ink2Brush}"/>
+    <Style x:Key="RailSectionButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource RailButtonStyle}">
+        <Setter Property="IsChecked" Value="{Binding CommandParameter.IsVisible, RelativeSource={RelativeSource Self}, Mode=OneWay}"/>
+        <Style.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Background" Value="#38FFFFFF"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- ===== Main surface ===== -->
