@@ -2,6 +2,12 @@
 
 Work landed from `bbd4b73` (*Add background indexed search*, June 2026) to the current head, grouped by area.
 
+## FileSearch 1.11.7
+
+- **Search responsiveness.** FileSearch moves index startup and status checks off the UI thread and limits simultaneous file scans to keep the main window responsive during content searches.
+- **HTML matches.** The preview keeps separate paragraphs, headings, and explicit line breaks. It highlights the matching line and phrase, and Open at line uses the corresponding HTML source line.
+- **Open in default app.** Use the new preview button or right-click a file result to open it with the app registered in Windows. Open at line still uses Visual Studio Code when available for text matches.
+
 ## FileSearch 1.11.6
 
 - **Faster startup.** FileSearch skips a five-second wait when the background indexer isn't running. If the indexer needs to stop, you can start typing while it shuts down. Local indexing and commands that change the index wait until the worker exits.
