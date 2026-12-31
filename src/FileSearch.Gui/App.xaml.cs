@@ -175,17 +175,6 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        if (!viewModel.Settings.StartBackgroundIndexerAtSignIn)
-        {
-            try
-            {
-                _ = backgroundIndexer.ShutdownIfRunningAsync(CancellationToken.None).GetAwaiter().GetResult();
-            }
-            catch
-            {
-            }
-        }
-
         if (AppWindowLifetime.ShouldShowOnStartup(startupOptions))
             window.Show();
 

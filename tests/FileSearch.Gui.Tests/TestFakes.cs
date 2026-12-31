@@ -300,6 +300,12 @@ internal sealed class FakeBackgroundIndexerProcessService : IBackgroundIndexerPr
 
     public int EnsureRunningCallCount { get; private set; }
 
+    public int ShutdownCallCount { get; private set; }
+
+    public TaskCompletionSource<bool>? ShutdownCompletion { get; set; }
+
+    public CancellationToken ShutdownToken { get; private set; }
+
     public int GetStatusCallCount { get; private set; }
 
     public int AddOrUpdateCallCount { get; private set; }
@@ -342,8 +348,12 @@ internal sealed class FakeBackgroundIndexerProcessService : IBackgroundIndexerPr
         return Task.FromResult(EnsureRunningResult);
     }
 
-    public Task<bool> ShutdownIfRunningAsync(CancellationToken cancellationToken) =>
-        Task.FromResult(CommandResult);
+    public Task<bool> ShutdownIfRunningAsync(CancellationToken cancellationToken)
+    {
+        ShutdownCallCount++;
+        ShutdownToken = cancellationToken;
+        return ShutdownCompletion?.Task ?? Task.FromResult(CommandResult);
+    }
 
     public Task<IndexingStatus?> GetStatusAsync(CancellationToken cancellationToken)
     {
@@ -475,7 +485,13 @@ internal sealed class FakeIndexingService : IIndexingService
 
     public List<IndexedLocation> AddedLocations { get; } = new();
 
-    public Task StartAsync(IEnumerable<IndexedLocation> locations, CancellationToken cancellationToken) => Task.CompletedTask;
+    public int StartCallCount { get; private set; }
+
+    public Task StartAsync(IEnumerable<IndexedLocation> locations, CancellationToken cancellationToken)
+    {
+        StartCallCount++;
+        return Task.CompletedTask;
+    }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 

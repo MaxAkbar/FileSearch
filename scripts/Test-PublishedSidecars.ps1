@@ -321,6 +321,17 @@ $cliExe = Join-Path $publishPath "FileSearch.Cli.exe"
 $helpIndex = Join-Path $publishPath "Help\index.html"
 
 Assert-FileExists $guiExe "Published GUI executable"
+# This private mode initializes WPF and exits before opening a window when no preview request is supplied.
+$guiProcess = Start-Process -FilePath $guiExe -ArgumentList "--file-preview-host" -WindowStyle Hidden -PassThru
+try {
+    if (-not $guiProcess.WaitForExit($StartupTimeoutSeconds * 1000)) {
+        $guiProcess.Kill()
+        throw "Published WPF startup timed out."
+    }
+    if ($guiProcess.ExitCode -ne 0) { throw "Published WPF startup failed with exit code $($guiProcess.ExitCode)." }
+}
+finally { $guiProcess.Dispose() }
+Write-SmokeLog "Published WPF startup passed."
 Assert-FileExists $indexerExe "Published background indexer executable"
 Assert-FileExists $extractorHostExe "Published extractor host executable"
 Assert-FileExists $cliExe "Published CLI executable"

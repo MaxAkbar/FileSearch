@@ -12,7 +12,7 @@ The index database is stored at:
 %LocalAppData%\FileSearch\Index\filesearch.db
 ```
 
-The Core project uses `CSharpDB.Engine` directly. The current indexed-search store references `CSharpDB.Engine` 4.7.0.
+FileSearch uses `CSharpDB.Engine` 5.0.0. It can read indexes created with version 4.7.0 without rebuilding them.
 
 The CSharpDB integration introduced in 4.0.2 supplies bounded, chunked full-text postings for hot terms and index-planned `DELETE`/`UPDATE` predicates. FileSearch keeps its app-level trigram index because it provides the required mid-token substring behavior, while changed-file updates now use the indexed mutation path to remove the superseded file version and all of its owned rows in one transaction. The new version is published first, so a cleanup failure cannot erase the last searchable copy. This integration does not change the FileSearch schema version and does not require an existing index to be rebuilt.
 
@@ -80,15 +80,14 @@ The **Index** menu includes:
 
 ## GUI And Tray Indexer Lifecycle
 
-There are two indexing owners:
+By default, `FileSearch.Gui.exe` manages indexing. With **Start background indexer when Windows starts** enabled, FileSearch uses the separate `FileSearch.Indexer.exe` worker.
 
-- `FileSearch.Gui.exe` owns indexing while the visible search UI is running and background indexing is not handed off.
-- `FileSearch.Indexer.exe` is a per-user tray indexer. It owns the same settings and database when **Keep index updated after closing window** or **Start background indexer when Windows starts** is enabled.
+When the desktop app takes over indexing, it skips the shutdown request if no worker is running. If a worker needs to stop, you can type in the main window while it exits. Local indexing and commands that change the index wait for the worker to stop. If FileSearch cannot confirm shutdown, exit FileSearch and restart it to retry.
 
 Closing the main window behaves differently based on settings:
 
 - If **Keep index updated after closing window** is disabled, closing exits the GUI and no background worker is kept alive.
-- If **Keep index updated after closing window** is enabled, closing the GUI starts or keeps the tray indexer running, then exits the GUI.
+- If **Keep index updated after closing window** is enabled, closing the main window hides it in the tray. FileSearch keeps running and Quick Search stays available.
 - The tray icon's **Exit** command shuts down the tray indexer. The GUI **Exit** path is an explicit shutdown path and does not hide the app to the tray.
 
 When **Start background indexer when Windows starts** is enabled, FileSearch registers the current user's Windows startup entry for `FileSearch.Indexer.exe --background`. This does not install a Windows Service and does not require elevation. Startup indexing begins after the user signs in.

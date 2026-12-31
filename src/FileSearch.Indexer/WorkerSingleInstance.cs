@@ -11,7 +11,7 @@ internal sealed class WorkerSingleInstance : IDisposable
     {
         _mutex = new Mutex(
             initiallyOwned: true,
-            name: $@"Local\{BackgroundIndexerEndpoint.PipeName}",
+            name: BackgroundIndexerEndpoint.WorkerMutexName,
             createdNew: out var createdNew);
         IsPrimary = createdNew;
     }
