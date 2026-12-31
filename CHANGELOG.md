@@ -2,6 +2,10 @@
 
 Work landed from `bbd4b73` (*Add background indexed search*, June 2026) to the current head, grouped by area.
 
+## FileSearch 1.11.6
+
+- **Faster startup.** FileSearch skips a five-second wait when the background indexer isn't running. If the indexer needs to stop, you can start typing while it shuts down. Local indexing and commands that change the index wait until the worker exits.
+
 ## FileSearch 1.11.5
 
 - **Crash details.** After an unexpected shutdown, use **About → Copy latest crash** to copy the most recent available local summary. It includes the affected process, exception types and FileSearch methods. File paths, search terms and document contents are excluded.
