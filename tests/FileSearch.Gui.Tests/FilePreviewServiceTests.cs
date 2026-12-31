@@ -1,7 +1,11 @@
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using FileSearch.Core.Engine;
 using FileSearch.Core.Extractors;
+using FileSearch.Core.Queries;
+using FileSearch.Core.Walker;
 using FileSearch.Gui.Services;
+using FileSearch.Gui.ViewModels;
 
 namespace FileSearch.Gui.Tests;
 
@@ -18,6 +22,49 @@ public sealed class FilePreviewServiceTests : IDisposable
     public void Dispose()
     {
         try { File.Delete(_path); } catch { }
+    }
+
+    [Theory]
+    [InlineData(QueryMode.Unified, "\"Sweepstakes Details\"")]
+    [InlineData(QueryMode.PlainText, "Sweepstakes Details")]
+    public async Task HtmlPreview_HighlightsOnlyMatchingRowAndPhrase(QueryMode mode, string input)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var token = TestContext.Current.CancellationToken;
+            var path = Path.Combine(directory.FullName, "offers.html");
+            await File.WriteAllTextAsync(path, """
+                <header>Outside preview</header><p>Before</p>
+                <div>See <a href="/details">Sweepstakes
+                    Details</a> today.</div>
+                <p>After</p><footer>Outside preview</footer>
+                """, token);
+            var registry = new ExtractorRegistry([new HtmlExtractor()]);
+            var searcher = new Searcher(new FileWalker(), registry);
+            var query = new QueryFactory().Build(input, mode, caseSensitive: true);
+            var request = new SearchRequest(query, [directory.FullName], new WalkerOptions());
+            var hits = await searcher.SearchAsync(request, token).ToListAsync(token);
+            var hit = Assert.Single(hits);
+            Assert.Equal(3, hit.LineNumber);
+            var target = SourceOpenTargetBuilder.TryCreate(path, hit, "code.exe");
+            Assert.NotNull(target);
+            Assert.Equal($"{path}:2:1", target.Arguments[1]);
+
+            var service = new FilePreviewService(registry);
+            var preview = await service.LoadHitsPreviewAsync(path, [hit.LineNumber], contextLines: 1, token);
+            var rows = PreviewLineViewModel.Parse(preview, hits);
+
+            Assert.Equal(["Before", "See Sweepstakes Details today.", "After"], rows.Select(row => row.Text));
+            var match = Assert.Single(rows, row => row.IsHit);
+            Assert.Equal(3, match.LineNumber);
+            Assert.Equal(new MatchSpan(4, 19), Assert.Single(match.DisplayHit.Highlights));
+            Assert.All(rows.Where(row => !row.IsHit), row => Assert.Empty(row.DisplayHit.Highlights));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]

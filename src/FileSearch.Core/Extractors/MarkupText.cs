@@ -31,8 +31,20 @@ internal static class MarkupText
         return FromXml(WithoutScriptsAndComments(value));
     }
 
-    internal static string WithoutScriptsAndComments(string value) =>
-        s_commentRegex.Replace(s_scriptAndStyleRegex.Replace(value, " "), " ");
+    internal static string WithoutScriptsAndComments(string value, bool preserveLines = false)
+    {
+        if (!preserveLines)
+            return s_commentRegex.Replace(s_scriptAndStyleRegex.Replace(value, " "), " ");
+
+        // HTML source anchors count newlines even inside removed content.
+        static string Blank(Match match)
+        {
+            int breaks = match.ValueSpan.Count('\n');
+            return breaks == 0 ? " " : new string('\n', breaks);
+        }
+
+        return s_commentRegex.Replace(s_scriptAndStyleRegex.Replace(value, Blank), Blank);
+    }
 
     public static string Normalize(string value)
     {

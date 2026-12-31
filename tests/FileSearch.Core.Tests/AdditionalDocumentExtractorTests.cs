@@ -124,7 +124,58 @@ public sealed class AdditionalDocumentExtractorTests : IDisposable
         var lines = await ReadAllAsync(new HtmlExtractor(), path);
 
         Assert.Contains(".html", new HtmlExtractor().SupportedExtensions);
-        Assert.Equal("Visible needle & text", lines.Single().Content);
+        Assert.Equal(["Visible", "needle & text"], lines.Select(line => line.Content));
+    }
+
+    [Fact]
+    public async Task HtmlExtractor_BreaksAtBlocksButKeepsWrappedInlinePhrasesTogether()
+    {
+        var path = Path.Combine(_directory, "page.htm");
+        await File.WriteAllTextAsync(path, """
+            <div>Before</div><!-- <p>hidden</p> -->
+            <DIV><a class="details"
+                aria-label="hidden attribute">Sweepstakes
+                <strong>Details</strong></a></DIV>
+            <p>After<br/>Next<BR class="break">Last</p>
+            <script>const example = "<div>hidden</div>";</script>
+            <table><tr><td>Left</td><td>Right</td></tr></table>
+            """, TestContext.Current.CancellationToken);
+
+        var lines = await ReadAllAsync(new HtmlExtractor(), path);
+
+        Assert.Equal(["Before", "Sweepstakes Details", "After", "Next", "Last", "Left", "Right"],
+            lines.Select(line => line.Content));
+        Assert.Equal(Enumerable.Range(1, lines.Count), lines.Select(line => line.Number));
+    }
+
+    [Fact]
+    public async Task HtmlExtractor_TracksSourceLinesAcrossHiddenTextAndMultilineTags()
+    {
+        var path = Path.Combine(_directory, "page.html");
+        await File.WriteAllTextAsync(path,
+            "<!-- hidden\r\ncomment -->\r\n<script>\nignored();\n</script>\n" +
+            "<a title=\"x > y\"\n href=\"details\">Sweepstakes\nDetails</a><br>After",
+            TestContext.Current.CancellationToken);
+
+        var lines = await ReadAllAsync(new HtmlExtractor(), path);
+
+        Assert.Equal(["Sweepstakes Details", "After"], lines.Select(line => line.Content));
+        Assert.Equal(7, lines[0].Anchor?.Line);
+        Assert.Equal(8, lines[1].Anchor?.Line);
+    }
+
+    [Fact]
+    public async Task HtmlExtractor_RespectsPreformattedBreaksAndResumesNormalWhitespace()
+    {
+        var path = Path.Combine(_directory, "page.html");
+        await File.WriteAllTextAsync(path,
+            "<pre>First\r\nSecond &amp; third<br>Fourth\nFifth</pre><p>Wrapped\nwords</p>",
+            TestContext.Current.CancellationToken);
+
+        var lines = await ReadAllAsync(new HtmlExtractor(), path);
+
+        Assert.Equal(["First", "Second & third", "Fourth", "Fifth", "Wrapped words"],
+            lines.Select(line => line.Content));
     }
 
     [Fact]
