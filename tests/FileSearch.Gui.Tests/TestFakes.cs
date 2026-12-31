@@ -56,6 +56,10 @@ internal sealed class FakeFileLauncher : IFileLauncher
 {
     public string? LastOpenedPath { get; private set; }
 
+    public string? LastDefaultAppPath { get; private set; }
+
+    public void OpenInDefaultApp(string path) => LastDefaultAppPath = path;
+
     public string? LastOpenedAtPath { get; private set; }
 
     public Hit? LastOpenedAtHit { get; private set; }

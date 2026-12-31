@@ -11,6 +11,8 @@ namespace FileSearch.Gui.Services;
 public interface IFileLauncher
 {
     void Open(string path);
+    /// <summary>Open the original file through its Windows association, without targeting a match.</summary>
+    void OpenInDefaultApp(string path);
     Task<bool> OpenAtLocationAsync(string path, Hit hit, CancellationToken cancellationToken);
     void OpenImageOcrPreview(ImageOcrPreviewViewModel preview);
     void RevealInExplorer(string path);

@@ -604,6 +604,17 @@ public partial class MainWindow : Window
             ScrollPreviewToCurrentLine(search);
     }
 
+    private void OnPreviewActionsSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // Keep both open choices labeled when the preview is resized to its minimum width.
+        var width = e.NewSize.Width;
+        PreviewOpenIcon.Visibility = width >= 350 ? Visibility.Visible : Visibility.Collapsed;
+        PreviewDefaultAppLabel.Text = width >= 350 ? "Open in default app" : "Default app";
+        PreviewFolderLabel.Visibility = PreviewCopyLabel.Visibility =
+            width >= 480 ? Visibility.Visible : Visibility.Collapsed;
+        PreviewCopyChevron.Visibility = width >= 350 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void OnResultsAreaSizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (DataContext is MainViewModel viewModel)

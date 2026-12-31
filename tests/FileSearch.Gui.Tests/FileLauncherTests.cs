@@ -29,6 +29,32 @@ public sealed class FileLauncherTests : IDisposable
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
     [Theory]
+    [InlineData("page with spaces.html")]
+    [InlineData("budget.docx")]
+    [InlineData("sample.sqlite")]
+    [InlineData("docs.zip")]
+    public async Task DefaultAppCommandUsesWindowsAssociationForTheOriginalFile(string fileName)
+    {
+        string path = Path.Combine(_root, fileName);
+        File.WriteAllText(path, "fixture");
+        var launches = new List<System.Diagnostics.ProcessStartInfo>();
+        var launcher = new FileLauncher(launches.Add,
+            (_, _) => Assert.Fail("Default app must bypass the built-in viewer."),
+            message => Assert.Fail(message));
+        var result = new FileResultViewModel(path, launcher);
+        result.AddHit(new Hit(path, 242, "Sweepstakes Details", [],
+            Anchor: new SourceAnchor(SourceAnchorKind.Text, string.Empty, Line: 2149)));
+
+        await result.OpenInDefaultAppCommand.ExecuteAsync(null);
+
+        var info = Assert.Single(launches);
+        Assert.Equal(path, info.FileName);
+        Assert.True(info.UseShellExecute);
+        Assert.Empty(info.Arguments);
+        Assert.Empty(info.ArgumentList);
+    }
+
+    [Theory]
     [InlineData("sample.db")]
     [InlineData("sample.sqlite3")]
     [InlineData("sample.csdb")]

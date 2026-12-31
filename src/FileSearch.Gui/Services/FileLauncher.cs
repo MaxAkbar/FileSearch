@@ -33,12 +33,17 @@ public sealed class FileLauncher : IFileLauncher
 
     public void Open(string path)
     {
-        if (string.IsNullOrEmpty(path) || (!File.Exists(path) && !Directory.Exists(path))) return;
         if (File.Exists(path) && DatabaseFiles.IsDatabase(path))
         {
             _showDatabasePreview(path, null);
             return;
         }
+        OpenInDefaultApp(path);
+    }
+
+    public void OpenInDefaultApp(string path)
+    {
+        if (string.IsNullOrEmpty(path) || (!File.Exists(path) && !Directory.Exists(path))) return;
         try { _startFile(new ProcessStartInfo(path) { UseShellExecute = true }); }
         catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode == 1155)
         {

@@ -8,12 +8,47 @@ namespace FileSearch.Gui.Tests;
 public sealed class FileResultViewModelTests
 {
     [Fact]
+    public async Task DefaultAppAndOpenAtLineUseSeparateTargetsAndRecordUsage()
+    {
+        var launcher = new FakeFileLauncher { OpenAtLocationResult = true };
+        var opened = new List<string>();
+        var result = new FileResultViewModel(@"C:\docs\offers.html", launcher, (path, _) =>
+        {
+            opened.Add(path);
+            return Task.CompletedTask;
+        }, isDirectory: false);
+        var hit = new Hit(result.FullPath, 242, "Sweepstakes Details", [],
+            Anchor: new SourceAnchor(SourceAnchorKind.Text, string.Empty, Line: 2149));
+        result.AddHit(hit);
+
+        Assert.True(result.OpenInDefaultAppCommand.CanExecute(null));
+        await result.OpenInDefaultAppCommand.ExecuteAsync(null);
+        Assert.Equal(result.FullPath, launcher.LastDefaultAppPath);
+        Assert.Null(launcher.LastOpenedAtHit);
+        Assert.Null(launcher.LastOpenedPath);
+
+        await result.OpenAtLineAsync(242);
+        Assert.Same(hit, launcher.LastOpenedAtHit);
+        Assert.Equal([result.FullPath, result.FullPath], opened);
+    }
+
+    [Fact]
+    public void FoldersDoNotOfferTheFileAssociationCommand()
+    {
+        var result = new FileResultViewModel(@"C:\docs", new FakeFileLauncher(), isDirectory: true);
+        Assert.False(result.OpenInDefaultAppCommand.CanExecute(null));
+    }
+
+    [Fact]
     public async Task OpeningContextLineKeepsItsStoreMessageIdentity()
     {
         var launcher = new FakeFileLauncher { OpenAtLocationResult = true };
         var result = new FileResultViewModel(@"C:\mail\archive.pst", launcher);
         var mail = new MailMessageMetadata("1", "subject", "sender", "recipient", "", null, "Inbox", "stamp");
         result.AddHit(new Hit(result.FullPath, 12, "needle", [], Locator: new SourceLocator(MailMessage: mail)));
+        Assert.False(result.OpenInDefaultAppCommand.CanExecute(null));
+        await result.OpenInDefaultAppCommand.ExecuteAsync(null);
+        Assert.Null(launcher.LastDefaultAppPath);
         await result.OpenAtLineAsync(13);
         Assert.Equal(mail, launcher.LastOpenedAtHit!.MailMessage);
         Assert.Null(launcher.LastOpenedPath);

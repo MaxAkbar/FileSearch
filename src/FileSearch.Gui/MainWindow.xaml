@@ -2264,6 +2264,10 @@
                                                     <MenuItem Header="_Open" Command="{Binding OpenCommand}" InputGestureText="Enter">
                                                         <MenuItem.Icon><ui:FontIcon Glyph="&#xE8E5;" FontSize="14"/></MenuItem.Icon>
                                                     </MenuItem>
+                                                    <MenuItem Header="Open in _default app" Command="{Binding OpenInDefaultAppCommand}"
+                                                              Visibility="{Binding CanOpenInDefaultApp, Converter={StaticResource BoolToVisibility}}">
+                                                        <MenuItem.Icon><ui:FontIcon Glyph="&#xE8A7;" FontSize="14"/></MenuItem.Icon>
+                                                    </MenuItem>
                                                     <MenuItem Header="Open OCR _preview"
                                                               Command="{Binding OpenImageOcrPreviewCommand}"
                                                               Visibility="{Binding HasImageOcrPreview, Converter={StaticResource BoolToVisibility}}">
@@ -2583,34 +2587,47 @@
                                                 <!-- actions -->
                                                 <Border DockPanel.Dock="Bottom" Style="{StaticResource PreviewBandStyle}"
                                                         BorderThickness="0,1,0,0" Padding="14,12">
-                                                    <Grid>
+                                                    <Grid SizeChanged="OnPreviewActionsSizeChanged">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
                                                             <ColumnDefinition Width="Auto"/>
                                                             <ColumnDefinition Width="Auto"/>
                                                         </Grid.ColumnDefinitions>
                                                         <Button Command="{Binding Search.OpenPreviewTargetCommand}"
                                                                 Style="{StaticResource PreviewPrimaryButtonStyle}"
-                                                                ToolTip="Open the file at the current match">
-                                                            <StackPanel Orientation="Horizontal">
-                                                                <Path Data="{StaticResource Icon.OpenExternal}" Style="{StaticResource LineIconStyle}"
-                                                                      StrokeThickness="1.4" Margin="0,0,8,0"/>
-                                                                <TextBlock Text="{Binding Search.OpenPreviewTargetText}" VerticalAlignment="Center"/>
-                                                            </StackPanel>
+                                                                AutomationProperties.Name="{Binding Search.OpenPreviewTargetText}"
+                                                                ToolTip="Open at the current match. Text files use Visual Studio Code when available.">
+                                                            <Viewbox StretchDirection="DownOnly">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Path x:Name="PreviewOpenIcon" Data="{StaticResource Icon.OpenExternal}" Style="{StaticResource LineIconStyle}"
+                                                                          StrokeThickness="1.4" Margin="0,0,8,0"/>
+                                                                    <TextBlock Text="{Binding Search.OpenPreviewTargetText}" VerticalAlignment="Center"/>
+                                                                </StackPanel>
+                                                            </Viewbox>
                                                         </Button>
-                                                        <Button Grid.Column="1" Command="{Binding Search.SelectedFile.RevealInExplorerCommand}"
+                                                        <Button Grid.Column="1" Command="{Binding Search.SelectedFile.OpenInDefaultAppCommand}"
+                                                                Visibility="{Binding Search.SelectedFile.CanOpenInDefaultApp, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
+                                                                Style="{StaticResource PreviewFooterButtonStyle}"
+                                                                AutomationProperties.Name="Open in default app"
+                                                                ToolTip="Open the original file in the Windows default app for this file type">
+                                                            <TextBlock x:Name="PreviewDefaultAppLabel" Text="Open in default app" VerticalAlignment="Center"/>
+                                                        </Button>
+                                                        <Button Grid.Column="2" Command="{Binding Search.SelectedFile.RevealInExplorerCommand}"
                                                                 IsEnabled="{Binding Search.HasSelectedFile}"
                                                                 Style="{StaticResource PreviewFooterButtonStyle}"
+                                                                AutomationProperties.Name="Show in folder"
                                                                 ToolTip="Reveal in Explorer">
                                                             <StackPanel Orientation="Horizontal">
                                                                 <Path Data="{StaticResource Icon.Folder}" Style="{StaticResource LineIconStyle}"
-                                                                      Margin="0,0,6,0" TextElement.Foreground="{DynamicResource Atlas.Ink2Brush}"/>
-                                                                <TextBlock Text="Show in folder" VerticalAlignment="Center"/>
+                                                                      TextElement.Foreground="{DynamicResource Atlas.Ink2Brush}"/>
+                                                                <TextBlock x:Name="PreviewFolderLabel" Text="Show in folder" Margin="6,0,0,0" VerticalAlignment="Center"/>
                                                             </StackPanel>
                                                         </Button>
-                                                        <Button Grid.Column="2"
+                                                        <Button Grid.Column="3"
                                                                 IsEnabled="{Binding Search.HasSelectedFile}"
                                                                 Style="{StaticResource PreviewFooterButtonStyle}"
+                                                                AutomationProperties.Name="Copy options"
                                                                 Click="OnCopyMenuButtonClick"
                                                                 ToolTip="Copy the path, the preview, or the full file content">
                                                             <Button.ContextMenu>
@@ -2632,9 +2649,9 @@
                                                             </Button.ContextMenu>
                                                             <StackPanel Orientation="Horizontal">
                                                                 <Path Data="{StaticResource Icon.Copy}" Style="{StaticResource LineIconStyle}"
-                                                                      Margin="0,0,6,0" TextElement.Foreground="{DynamicResource Atlas.Ink2Brush}"/>
-                                                                <TextBlock Text="Copy" VerticalAlignment="Center"/>
-                                                                <Path Data="{StaticResource Icon.ChevronDown}" Style="{StaticResource LineIcon14Style}"
+                                                                      TextElement.Foreground="{DynamicResource Atlas.Ink2Brush}"/>
+                                                                <TextBlock x:Name="PreviewCopyLabel" Text="Copy" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                                                <Path x:Name="PreviewCopyChevron" Data="{StaticResource Icon.ChevronDown}" Style="{StaticResource LineIcon14Style}"
                                                                       StrokeThickness="1.4" Margin="6,0,0,0"
                                                                       TextElement.Foreground="{DynamicResource Atlas.Ink2Brush}"/>
                                                             </StackPanel>

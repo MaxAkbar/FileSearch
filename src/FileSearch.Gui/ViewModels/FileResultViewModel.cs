@@ -90,6 +90,10 @@ public sealed partial class FileResultViewModel : ObservableObject
 
     public bool IsStoreMessage => MailMessage?.StoreFingerprint is not null;
 
+    // A message in a PST/OST has no standalone path. Its normal Open action
+    // prepares just that message instead of handing Windows the entire store.
+    public bool CanOpenInDefaultApp => !IsDirectory && !IsStoreMessage;
+
     public bool HasMailMessage => MailMessage is not null;
 
     public string MailSummaryText => MailMessage is { } message
@@ -340,6 +344,8 @@ public sealed partial class FileResultViewModel : ObservableObject
             MailMessage = message;
             OnPropertyChanged(nameof(MailMessage));
             OnPropertyChanged(nameof(IsStoreMessage));
+            OnPropertyChanged(nameof(CanOpenInDefaultApp));
+            OpenInDefaultAppCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(HasMailMessage));
             OnPropertyChanged(nameof(MailSummaryText));
             OnPropertyChanged(nameof(DisplayName));
@@ -459,6 +465,8 @@ public sealed partial class FileResultViewModel : ObservableObject
         OnPropertyChanged(nameof(DisplayDirectory));
         OnPropertyChanged(nameof(Directory));
         OnPropertyChanged(nameof(IsDirectory));
+        OnPropertyChanged(nameof(CanOpenInDefaultApp));
+        OpenInDefaultAppCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(Extension));
         OnPropertyChanged(nameof(ExtensionPattern));
         OnPropertyChanged(nameof(ExcludeExtensionPatternMenuText));
@@ -509,6 +517,16 @@ public sealed partial class FileResultViewModel : ObservableObject
     [RelayCommand]
     private Task OpenAsync() => OpenHitAsync(GetBestSourceHit());
 
+    [RelayCommand(CanExecute = nameof(CanOpenInDefaultApp))]
+    private Task OpenInDefaultAppAsync()
+    {
+        if (!CanOpenInDefaultApp)
+            return Task.CompletedTask;
+
+        _launcher.OpenInDefaultApp(FullPath);
+        return RecordOpenedAsync();
+    }
+
     /// <summary>
     /// Opens the file at <paramref name="lineNumber"/> (the preview's current
     /// match). Uses that line's hit when there is one so page/sheet anchors
@@ -533,6 +551,11 @@ public sealed partial class FileResultViewModel : ObservableObject
         if (!opened)
             _launcher.Open(FullPath);
 
+        await RecordOpenedAsync().ConfigureAwait(false);
+    }
+
+    private async Task RecordOpenedAsync()
+    {
         if (_recordOpenedAsync is null)
             return;
 

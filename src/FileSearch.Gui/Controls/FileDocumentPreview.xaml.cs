@@ -466,6 +466,7 @@ public partial class FileDocumentPreview : System.Windows.Controls.UserControl
     private sealed class PreviewOnlyLauncher : IFileLauncher
     {
         public void Open(string path) { }
+        public void OpenInDefaultApp(string path) { }
         public Task<bool> OpenAtLocationAsync(string path, Hit hit, CancellationToken cancellationToken) => Task.FromResult(false);
         public void OpenImageOcrPreview(ImageOcrPreviewViewModel preview) { }
         public void RevealInExplorer(string path) { }
