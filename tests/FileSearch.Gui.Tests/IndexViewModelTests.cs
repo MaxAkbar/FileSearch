@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using FileSearch.Core.Engine;
 using FileSearch.Core.Extractors;
@@ -14,6 +15,87 @@ namespace FileSearch.Gui.Tests;
 /// </summary>
 public sealed class IndexViewModelTests
 {
+    [Fact]
+    public Task FirstSearchCanFinishWhileIndexSummaryReadIsBlocked() => StaTestDispatcher.RunAsync(async () =>
+    {
+        var ui = Environment.CurrentManagedThreadId;
+        var local = new FakeIndexingService();
+        using var release = new ManualResetEventSlim();
+        var reading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var readThreads = new ConcurrentQueue<int>();
+        var fileIndex = new FakeFileIndex
+        {
+            OnDatabaseInfoRead = () =>
+            {
+                readThreads.Enqueue(Environment.CurrentManagedThreadId);
+                reading.TrySetResult();
+                if (Environment.CurrentManagedThreadId != ui)
+                    release.Wait(TimeSpan.FromSeconds(5));
+            },
+        };
+        var searchStatus = new StatusBarViewModel();
+        var (search, index) = Build(fileIndex, local, status: searchStatus);
+        Assert.Empty(readThreads);
+        var startup = index.StartBackgroundIndexingAsync();
+        try
+        {
+            await reading.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            search.SearchPath = Path.GetTempPath();
+            search.QueryText = "first search";
+            await search.SearchCommand.ExecuteAsync(null);
+            Assert.StartsWith("Done", searchStatus.Text);
+            Assert.False(startup.IsCompleted);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        await startup;
+        Assert.NotEqual(ui, local.StartThreadId);
+        Assert.DoesNotContain(ui, readThreads);
+        Assert.Equal(2, readThreads.Count); // Summary and health, no duplicate constructor read.
+    }, TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task SearchDefersStartupAndStatusScansUntilItEnds() => StaTestDispatcher.RunAsync(async () =>
+    {
+        var reads = 0;
+        var fileIndex = new FakeFileIndex { OnDatabaseInfoRead = () => Interlocked.Increment(ref reads) };
+        var local = new FakeIndexingService();
+        var (search, index) = Build(fileIndex, local);
+        search.IsSearching = true;
+        await index.StartBackgroundIndexingAsync();
+        local.RaiseStatus(new IndexingStatus(true, false, false, 0, "Search active"));
+        local.RaiseStatus(new IndexingStatus(true, false, false, 0, "Search still active"));
+        Assert.Equal(0, Volatile.Read(ref reads));
+
+        search.IsSearching = false;
+        await WaitUntilAsync(() => index.IndexHealthSummaryText == "No indexed roots");
+        Assert.Equal(2, Volatile.Read(ref reads));
+    }, TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task FailedDatabaseSummaryDoesNotImmediatelyRescanForHealth() => StaTestDispatcher.RunAsync(async () =>
+    {
+        var reads = 0;
+        var fileIndex = new FakeFileIndex
+        {
+            OnDatabaseInfoRead = () =>
+            {
+                Interlocked.Increment(ref reads);
+                throw new InvalidDataException("Index page is unavailable");
+            },
+        };
+        var (_, index) = Build(fileIndex);
+
+        await index.StartBackgroundIndexingAsync();
+
+        Assert.Equal(1, reads);
+        Assert.Equal("Database info unavailable", index.IndexDatabaseStatusText);
+        Assert.Equal("Health unavailable", index.IndexHealthSummaryText);
+    }, TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
     [Fact]
     public Task WorkerHandoffAllowsTypingAndDelaysLocalIndexing() => StaTestDispatcher.RunAsync(async () =>
     {
@@ -259,7 +341,7 @@ public sealed class IndexViewModelTests
     }, TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
 
     [Fact]
-    public Task DatabaseInfoIsFormattedForIndexedLocationsPanel() => StaTestDispatcher.RunAsync(() =>
+    public Task DatabaseInfoIsFormattedForIndexedLocationsPanel() => StaTestDispatcher.RunAsync(async () =>
     {
         var fileIndex = new FakeFileIndex
         {
@@ -332,6 +414,7 @@ public sealed class IndexViewModelTests
             fileIndex,
             configureSettings: settings => settings.IndexedLocations.Add(new() { Root = @"C:\Root" }));
 
+        await index.StartBackgroundIndexingAsync();
         Assert.Equal(@"C:\Index\filesearch.db", index.IndexDatabasePath);
         Assert.Equal("Ready, schema 5", index.IndexDatabaseStatusText);
         Assert.Contains("2.6 KB total", index.IndexDatabaseSizeText);
@@ -571,7 +654,7 @@ public sealed class IndexViewModelTests
             QueueLength: 3,
             Message: "Indexing paused."));
 
-        await WaitUntilAsync(() => fileIndex.CompactCallCount == 1);
+        await WaitUntilAsync(() => fileIndex.CompactCallCount == 1 && !index.IsCompactingIndexDatabase);
 
         Assert.False(index.IsIndexDatabaseCompactionQueued);
         Assert.Equal(1, indexingService.ResumeCallCount);
@@ -776,7 +859,7 @@ public sealed class IndexViewModelTests
             fileIndex,
             configureSettings: settings => settings.IndexedLocations.Add(new() { Root = root }));
 
-        await WaitUntilAsync(() => index.IndexHealthRows.Count == 1);
+        await index.StartBackgroundIndexingAsync();
         index.SelectedIndexHealthRoot = Assert.Single(index.IndexHealthRows);
         await WaitUntilAsync(() => index.SelectedIndexValidationDrift.Count == 1);
 

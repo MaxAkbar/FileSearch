@@ -85,6 +85,10 @@ public partial class App : System.Windows.Application
                             : settings.SemanticModelPacksDirectory,
                     };
                 });
+                // Limit only desktop live scans. Saturating every logical
+                // processor stalls input while WPF lays out the first matches.
+                services.AddSingleton(sp => ActivatorUtilities.CreateInstance<Searcher>(sp,
+                    new SearchOptions { MaxDegreeOfParallelism = Math.Min(8, Environment.ProcessorCount) }));
                 services.AddFileSearchCore();
                 services.AddWindowsImageOcr(configure: (sp, options) =>
                 {

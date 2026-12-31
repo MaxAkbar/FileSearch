@@ -486,9 +486,11 @@ internal sealed class FakeIndexingService : IIndexingService
     public List<IndexedLocation> AddedLocations { get; } = new();
 
     public int StartCallCount { get; private set; }
+    public int StartThreadId { get; private set; }
 
     public Task StartAsync(IEnumerable<IndexedLocation> locations, CancellationToken cancellationToken)
     {
+        StartThreadId = Environment.CurrentManagedThreadId;
         StartCallCount++;
         return Task.CompletedTask;
     }
@@ -563,6 +565,8 @@ internal sealed class FakeIndexingService : IIndexingService
 
 internal sealed class FakeFileIndex : IFileIndex
 {
+    public Action? OnDatabaseInfoRead { get; init; }
+
     public IndexDatabaseInfo DatabaseInfo { get; set; } = new(
         string.Empty,
         Exists: false,
@@ -616,8 +620,11 @@ internal sealed class FakeFileIndex : IFileIndex
     public Task<IReadOnlyList<IndexedLocationInfo>> GetLocationsAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<IndexedLocationInfo>>(Array.Empty<IndexedLocationInfo>());
 
-    public Task<IndexDatabaseInfo> GetDatabaseInfoAsync(CancellationToken cancellationToken) =>
-        Task.FromResult(DatabaseInfo);
+    public Task<IndexDatabaseInfo> GetDatabaseInfoAsync(CancellationToken cancellationToken)
+    {
+        OnDatabaseInfoRead?.Invoke();
+        return Task.FromResult(DatabaseInfo);
+    }
 
     public Task<IndexValidationResult> ValidateRootAsync(IndexRequest request, CancellationToken cancellationToken)
     {

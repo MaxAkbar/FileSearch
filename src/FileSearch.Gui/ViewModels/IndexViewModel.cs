@@ -42,6 +42,11 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
     private string? _pendingStatsRoot;
     private bool _isIndexingOperationActive;
     private bool _disposed;
+    private bool _startingIndexing;
+    private Task _localStartup = Task.CompletedTask;
+    private bool _refreshDatabaseAfterSearch;
+    private bool _refreshHealthAfterSearch;
+    private int _databaseReads;
     private bool _resumeIndexingAfterCompaction;
     private readonly CancellationTokenSource _indexingLifetime = new();
     private CancellationTokenSource? _workerStatusCts;
@@ -102,8 +107,6 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         _applicationSettings.PropertyChanged += OnApplicationSettingsPropertyChanged;
         _search.PropertyChanged += OnSearchPropertyChanged;
         _indexingService.StatusChanged += OnIndexingStatusChanged;
-
-        _ = RefreshIndexDatabaseInfoAsync();
     }
 
     public ObservableCollection<IndexedLocationSettings> IndexedLocations { get; } = new();
@@ -697,6 +700,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
     public async Task StartBackgroundIndexingAsync()
     {
         var token = _indexingLifetime.Token;
+        _startingIndexing = true;
         try
         {
             await StartIndexingAsync(token).ConfigureAwait(true);
@@ -708,6 +712,10 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _status.Text = $"Couldn't start indexing: {ex.Message}";
+        }
+        finally
+        {
+            _startingIndexing = false;
         }
     }
 
@@ -750,9 +758,11 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         WaitingForIndexerShutdown = false;
         _usingBackgroundIndexer = false;
-        await _indexingService.StartAsync(
-            IndexedLocations.Select(ToIndexedLocation),
-            cancellationToken).ConfigureAwait(true);
+        // Snapshot the bound settings here. Watcher setup and pending-change
+        // reads can do synchronous work before StartAsync yields.
+        var locations = IndexedLocations.Select(ToIndexedLocation).ToArray();
+        _localStartup = Task.Run(() => _indexingService.StartAsync(locations, cancellationToken), cancellationToken);
+        await _localStartup.ConfigureAwait(true);
         cancellationToken.ThrowIfCancellationRequested();
         await RefreshIndexDatabaseInfoAsync().ConfigureAwait(true);
     }
@@ -767,8 +777,9 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         if (_usingBackgroundIndexer)
             return;
 
-        // ConfigureAwait(false): the exit path blocks the UI thread on this
-        // task, so resuming on the dispatcher would deadlock shutdown.
+        // Startup reports its own errors. Wait for watcher setup to finish
+        // before stopping it, without using the dispatcher blocked by OnExit.
+        await _localStartup.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         await _indexingService.StopAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
@@ -835,6 +846,13 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         {
             OnPropertyChanged(nameof(CompactIndexDatabaseActionText));
             RunQueuedIndexDatabaseCompactionIfReady();
+            if (!_search.IsSearching)
+            {
+                if (_refreshDatabaseAfterSearch)
+                    _ = RefreshIndexDatabaseInfoAsync();
+                else if (_refreshHealthAfterSearch)
+                    _ = RefreshIndexHealthAsync(force: true);
+            }
         }
     }
 
@@ -1094,6 +1112,9 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
 
     private void ApplyIndexingStatus(IndexingStatus status)
     {
+        if (_disposed)
+            return;
+
         _lastIndexingStatus = status;
         _isIndexingOperationActive = status.IsProcessing;
         IsIndexing = status.IsProcessing || status.QueueLength > 0;
@@ -1103,7 +1124,10 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         ApplyIndexingRuntimeStatus(status);
         ApplyActiveIndexProgressStats(status);
         ApplySelectedSemanticIndexRuntimeStatus(status);
-        RequestIndexHealthRefresh();
+        // Startup and completed roots already refresh health with the full
+        // database summary. A second scan here competes with the first search.
+        if (!_startingIndexing && (status.IsProcessing || _pendingStatsRoot is null))
+            RequestIndexHealthRefresh();
 
         if (!_search.IsSearching)
             _status.Text = status.Message;
@@ -1187,10 +1211,16 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
 
     private async Task RefreshIndexedLocationStatsAsync(string root)
     {
+        // Live searches can queue a folder that isn't in the settings panel.
+        if (!IndexedLocations.Any(x => string.Equals(x.Root, root, StringComparison.OrdinalIgnoreCase)))
+            return;
+
+        var token = _indexingLifetime.Token;
         IndexStats stats;
         try
         {
-            stats = await _fileIndex.GetStatsAsync(root, CancellationToken.None).ConfigureAwait(true);
+            stats = await Task.Run(() => _fileIndex.GetStatsAsync(root, token), token).ConfigureAwait(true);
+            token.ThrowIfCancellationRequested();
         }
         catch
         {
@@ -1226,9 +1256,12 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         IsRefreshingSemanticIndexStatus = true;
         try
         {
-            var status = await _semanticIndexStatusService
-                .GetRootStatusAsync(location.Root, CancellationToken.None)
+            var root = location.Root;
+            var token = _indexingLifetime.Token;
+            var status = await Task.Run(() => _semanticIndexStatusService.GetRootStatusAsync(root, token), token)
                 .ConfigureAwait(true);
+            if (token.IsCancellationRequested || SelectedIndexedLocation != location)
+                return;
             SelectedSemanticIndexStatusText = FormatSemanticIndexStatus(status);
             if (updateStatusBar)
                 _status.Text = status.Message;
@@ -1247,17 +1280,49 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
 
     private async Task RefreshIndexDatabaseInfoAsync()
     {
+        if (_disposed)
+            return;
+        if (_search.IsSearching)
+        {
+            _refreshDatabaseAfterSearch = true;
+            return;
+        }
+
+        _refreshDatabaseAfterSearch = false;
+        _refreshHealthAfterSearch = false;
+        var token = _indexingLifetime.Token;
         IndexDatabaseInfo info;
+        string diagnostics;
+        _databaseReads++;
         try
         {
-            info = await _fileIndex.GetDatabaseInfoAsync(CancellationToken.None).ConfigureAwait(true);
+            // Cached reads can scan entire tables without an asynchronous
+            // suspension. Only publish the finished values on the dispatcher.
+            (info, diagnostics) = await Task.Run(async () =>
+            {
+                var details = await _fileIndex.GetDatabaseInfoAsync(token).ConfigureAwait(false);
+                var text = await FormatExtractionDiagnosticsAsync(token).ConfigureAwait(false);
+                return (details, text);
+            }, token).ConfigureAwait(true);
+            if (token.IsCancellationRequested)
+                return;
         }
         catch
         {
+            if (token.IsCancellationRequested)
+                return;
             IndexDatabaseStatusText = "Database info unavailable";
             IndexDatabaseDiagnosticsText = "Diagnostics unavailable";
+            // The health check reads the same tables. Don't immediately
+            // repeat a failed scan or report missing data as a healthy index.
+            IndexHealthSummaryText = "Health unavailable";
+            _lastHealthRefreshUtc = DateTime.UtcNow;
             CompactIndexDatabaseCommand.NotifyCanExecuteChanged();
             return;
+        }
+        finally
+        {
+            _databaseReads--;
         }
 
         IndexDatabasePath = info.DatabasePath;
@@ -1270,7 +1335,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         IndexDatabaseVolumeHealthText = FormatVolumeHealth(info);
         ApplyRootStrategies(info.RootStrategies);
         IndexDatabaseFailedFileCount = info.FailedFileCount;
-        IndexDatabaseDiagnosticsText = await FormatExtractionDiagnosticsAsync().ConfigureAwait(true);
+        IndexDatabaseDiagnosticsText = diagnostics;
         IndexDatabaseLastIndexedText = info.LastIndexedUtc is { } indexedUtc
             ? $"Last indexed {indexedUtc.ToLocalTime():g}"
             : "Never indexed";
@@ -1290,27 +1355,36 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
 
     private async Task RefreshIndexHealthAsync(bool force)
     {
-        if (_isHealthRefreshRunning)
+        if (_disposed || _isHealthRefreshRunning || _databaseReads > 0)
             return;
 
         if (!force && DateTime.UtcNow - _lastHealthRefreshUtc < TimeSpan.FromSeconds(2))
             return;
 
+        if (_search.IsSearching)
+        {
+            _refreshHealthAfterSearch = true;
+            return;
+        }
+
+        _refreshHealthAfterSearch = false;
         _isHealthRefreshRunning = true;
+        var token = _indexingLifetime.Token;
         try
         {
-            var snapshot = await _indexHealthService.GetHealthAsync(
-                    IndexedLocations.Select(ToIndexedLocation).ToArray(),
-                    _lastIndexingStatus,
-                    CancellationToken.None)
+            var locations = IndexedLocations.Select(ToIndexedLocation).ToArray();
+            var status = _lastIndexingStatus;
+            var snapshot = await Task.Run(() => _indexHealthService.GetHealthAsync(locations, status, token), token)
                 .ConfigureAwait(true);
-
+            if (token.IsCancellationRequested)
+                return;
             ApplyIndexHealthSnapshot(snapshot);
             _lastHealthRefreshUtc = DateTime.UtcNow;
         }
         catch
         {
-            IndexHealthSummaryText = "Health unavailable";
+            if (!token.IsCancellationRequested)
+                IndexHealthSummaryText = "Health unavailable";
         }
         finally
         {
@@ -1356,8 +1430,11 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         IReadOnlyList<IndexValidationDriftInfo> drift;
         try
         {
-            drift = await _fileIndex.GetValidationDriftAsync(normalizedRoot, CancellationToken.None)
+            var token = _indexingLifetime.Token;
+            drift = await Task.Run(() => _fileIndex.GetValidationDriftAsync(normalizedRoot, token), token)
                 .ConfigureAwait(true);
+            if (token.IsCancellationRequested)
+                return;
         }
         catch
         {
@@ -1752,12 +1829,12 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         return $"{strategy.StrategyLabel}; {detail}; {watcher}{warning}";
     }
 
-    private async Task<string> FormatExtractionDiagnosticsAsync()
+    private async Task<string> FormatExtractionDiagnosticsAsync(CancellationToken cancellationToken)
     {
         IReadOnlyList<IndexFailureInfo> diagnostics;
         try
         {
-            diagnostics = await _fileIndex.GetFailedFilesAsync(CancellationToken.None).ConfigureAwait(true);
+            diagnostics = await _fileIndex.GetFailedFilesAsync(cancellationToken).ConfigureAwait(false);
         }
         catch
         {
