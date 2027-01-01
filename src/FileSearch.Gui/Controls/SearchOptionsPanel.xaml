@@ -14,45 +14,8 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Margin" Value="0,0,0,2"/>
         </Style>
-        <Style x:Key="Choice" TargetType="ToggleButton">
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="MinHeight" Value="28"/>
-            <Setter Property="Foreground" Value="{DynamicResource Atlas.InkBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource Atlas.Ink3Brush}"/>
-            <Setter Property="HorizontalAlignment" Value="Left"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Foreground" Value="{DynamicResource Atlas.Accent2Brush}"/>
-                    <Setter Property="BorderBrush" Value="{DynamicResource Atlas.Accent2Brush}"/>
-                </Trigger>
-                <Trigger Property="IsChecked" Value="True">
-                    <Setter Property="BorderBrush" Value="{DynamicResource Atlas.AccentBrush}"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-        <Style TargetType="CheckBox" BasedOn="{StaticResource Choice}">
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <StackPanel Orientation="Horizontal" Background="Transparent" TextElement.Foreground="{TemplateBinding Foreground}">
-                            <Border x:Name="Box" Width="16" Height="16" Margin="0,0,9,0" CornerRadius="2"
-                                    BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}">
-                                <Path x:Name="Tick" Data="M2,7 L5.5,10.5 L12,3" Stroke="{DynamicResource Atlas.OnAccentBrush}"
-                                      StrokeThickness="2" Visibility="Collapsed"/>
-                            </Border>
-                            <ContentPresenter VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Atlas.AccentBrush}"/>
-                                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style TargetType="RadioButton" BasedOn="{StaticResource Choice}">
+        <Style TargetType="CheckBox" BasedOn="{StaticResource SearchCheckBoxStyle}"/>
+        <Style TargetType="RadioButton" BasedOn="{StaticResource SearchChoiceStyle}">
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">

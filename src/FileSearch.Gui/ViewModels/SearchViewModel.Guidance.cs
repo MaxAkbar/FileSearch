@@ -15,7 +15,15 @@ public sealed partial class SearchViewModel
         get
         {
             if (UseQuickSearchMatching)
-                return "Quick Search matching · File names/paths require every space-separated literal term; contents use the whole literal phrase. Operators and quotes are literal." + (MatchCase ? " · Case sensitive" : "");
+            {
+                var rules = CurrentSearchTargets switch
+                {
+                    [SearchTarget.Content] => "Contents must include the whole phrase.",
+                    var targets when !targets.Contains(SearchTarget.Content) => "Names and paths must include every word.",
+                    _ => "Names and paths must include every word. Contents must include the whole phrase."
+                };
+                return $"Quick Search matching · {rules} Operators and quotes are literal." + (MatchCase ? " · Case sensitive" : "");
+            }
             var mode = SearchMode == QueryMode.PlainText ? "Plain text" : SearchMode.ToString();
             var meaning = SearchQueryGuidance.Describe(QueryText, SearchMode, MatchCase);
             return (meaning.StartsWith(mode + ":", StringComparison.Ordinal) ? meaning : $"{mode} · {meaning}") +

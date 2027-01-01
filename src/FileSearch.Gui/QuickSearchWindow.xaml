@@ -12,14 +12,14 @@
         d:DataContext="{d:DesignInstance Type=vm:QuickSearchViewModel}"
         ui:WindowHelper.UseModernWindowStyle="False"
         Icon="Assets/FileSearch.ico"
-        Background="{DynamicResource Atlas.PaperBrush}"
+        Background="{DynamicResource Atlas.SurfaceBrush}"
         Foreground="{DynamicResource Atlas.InkBrush}"
         FontFamily="{DynamicResource Atlas.SansFont}"
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType"
         Title="Quick Search"
-        Width="760"
-        Height="540"
+        Width="960"
+        Height="702"
         MinWidth="640"
         MinHeight="420"
         ResizeMode="CanResize"
@@ -32,15 +32,104 @@
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
-        <conv:FileTypeToBrushConverter x:Key="TypeBrush"/>
+        <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility"/>
+        <conv:FileTypeToTintBrushConverter x:Key="TypeTint"/>
+        <conv:FileTypeToInkBrushConverter x:Key="TypeInk"/>
         <conv:FileTypeToLabelConverter x:Key="TypeLabel"/>
+
+        <Style x:Key="QuickRow" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Foreground" Value="{DynamicResource Atlas.InkBrush}"/>
+            <Setter Property="Padding" Value="7"/>
+            <Setter Property="Margin" Value="0,0,0,2"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Row" CornerRadius="9" BorderThickness="1" BorderBrush="Transparent"
+                                Padding="{TemplateBinding Padding}" Background="Transparent"
+                                TextElement.Foreground="{TemplateBinding Foreground}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Atlas.HoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="#26359660"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Atlas.AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="QuickResultActions">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Command="{Binding DataContext.OpenOcrPreviewCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                        AutomationProperties.Name="Open OCR preview"
+                        CommandParameter="{Binding}"
+                        Visibility="{Binding HasImageOcrPreview, Converter={StaticResource BoolToVisibility}}"
+                        Style="{StaticResource IconButtonStyle}"
+                        Width="{DynamicResource AppDensity.PreviewIconButtonSize}"
+                        Height="{DynamicResource AppDensity.PreviewIconButtonSize}"
+                        ToolTip="Open OCR preview">
+                    <ui:FontIcon Glyph="&#xE8A5;" FontSize="13"/>
+                </Button>
+                <Button Command="{Binding DataContext.OpenResultCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                        AutomationProperties.Name="Open result"
+                        CommandParameter="{Binding}"
+                        Style="{StaticResource IconButtonStyle}"
+                        Width="{DynamicResource AppDensity.PreviewIconButtonSize}"
+                        Height="{DynamicResource AppDensity.PreviewIconButtonSize}"
+                        ToolTip="Open">
+                    <ui:FontIcon Glyph="&#xE8E5;" FontSize="13"/>
+                </Button>
+                <Button Command="{Binding DataContext.RevealResultCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                        AutomationProperties.Name="Reveal result in Explorer"
+                        CommandParameter="{Binding}"
+                        Style="{StaticResource IconButtonStyle}"
+                        Width="{DynamicResource AppDensity.PreviewIconButtonSize}"
+                        Height="{DynamicResource AppDensity.PreviewIconButtonSize}"
+                        ToolTip="Reveal in Explorer">
+                    <ui:FontIcon Glyph="&#xE838;" FontSize="13"/>
+                </Button>
+                <Button Command="{Binding DataContext.CopyResultPathCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                        AutomationProperties.Name="Copy result path"
+                        CommandParameter="{Binding}"
+                        Style="{StaticResource IconButtonStyle}"
+                        Width="{DynamicResource AppDensity.PreviewIconButtonSize}"
+                        Height="{DynamicResource AppDensity.PreviewIconButtonSize}"
+                        ToolTip="Copy path">
+                    <ui:FontIcon Glyph="&#xE8C8;" FontSize="13"/>
+                </Button>
+                <Button Command="{Binding DataContext.PinResultCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                        AutomationProperties.Name="{Binding PinActionText}"
+                        CommandParameter="{Binding}"
+                        Style="{StaticResource IconButtonStyle}"
+                        Width="{DynamicResource AppDensity.PreviewIconButtonSize}"
+                        Height="{DynamicResource AppDensity.PreviewIconButtonSize}"
+                        ToolTip="{Binding PinActionText}">
+                    <ui:FontIcon Glyph="{Binding PinGlyph}" FontSize="13"/>
+                </Button>
+            </StackPanel>
+        </DataTemplate>
+
+        <Style x:Key="QuickTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource Atlas.InkBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <Style x:Key="QuickDetail" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{DynamicResource Atlas.Ink2Brush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
     </Window.Resources>
 
-    <Border Background="{DynamicResource Atlas.PaperBrush}"
-            BorderBrush="{DynamicResource Atlas.Line2Brush}"
-            BorderThickness="1"
-            CornerRadius="8"
-            Padding="{DynamicResource AppDensity.QuickSearchPadding}">
+    <Border BorderBrush="{DynamicResource Atlas.Line2Brush}" BorderThickness="1" CornerRadius="12" ClipToBounds="True">
         <Grid x:Name="QuickSearchLayout">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -49,36 +138,44 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <Border x:Name="QuickSearchBar" Grid.Row="0" Style="{StaticResource OmniBarStyle}" Height="{DynamicResource AppDensity.QuickSearchOmniBarHeight}">
-                <Grid>
+            <Grid x:Name="QuickSearchBar">
+                <!-- Only the exposed background receives window drags. -->
+                <Border x:Name="QuickMoveHandle" Background="Transparent" Cursor="SizeAll"
+                        MouseLeftButtonDown="OnMoveHandleMouseDown" ToolTip="Drag to move Quick Search"
+                        BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Atlas.LineBrush}">
+                    <Path Width="28" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center"
+                          IsHitTestVisible="False" Fill="{DynamicResource Atlas.Ink3Brush}">
+                        <Path.Data>
+                            <GeometryGroup>
+                                <EllipseGeometry Center="11,4" RadiusX="1.5" RadiusY="1.5"/>
+                                <EllipseGeometry Center="17,4" RadiusX="1.5" RadiusY="1.5"/>
+                                <EllipseGeometry Center="11,10" RadiusX="1.5" RadiusY="1.5"/>
+                                <EllipseGeometry Center="17,10" RadiusX="1.5" RadiusY="1.5"/>
+                                <EllipseGeometry Center="11,16" RadiusX="1.5" RadiusY="1.5"/>
+                                <EllipseGeometry Center="17,16" RadiusX="1.5" RadiusY="1.5"/>
+                            </GeometryGroup>
+                        </Path.Data>
+                    </Path>
+                </Border>
+                <Grid Height="{DynamicResource AppDensity.QuickSearchOmniBarHeight}" Margin="28,12,14,13">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="220"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <ui:FontIcon Glyph="&#xE721;"
-                                 FontSize="17"
-                                 Foreground="{DynamicResource Atlas.Ink3Brush}"
-                                 VerticalAlignment="Center"
-                                 Margin="0,0,10,0"/>
-                    <TextBox x:Name="SearchBox"
-                             AutomationProperties.Name="Quick Search query"
-                             Grid.Column="1"
-                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                             Style="{StaticResource OmniQueryBoxStyle}"
-                             ui:ControlHelper.PlaceholderText="Search files, paths, and indexed content"/>
-                    <CheckBox x:Name="QuickContentToggle" Grid.Column="2"
-                              Content="Content"
-                              Foreground="{DynamicResource Atlas.InkBrush}"
-                              IsChecked="{Binding IncludeContentMatches, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                              IsEnabled="{Binding CanSearchContent}"
-                              ToolTip="{Binding ContentSearchSummary}"
-                              VerticalAlignment="Center"
-                              Margin="12,0,8,0"/>
-                    <Border Grid.Column="3" Style="{StaticResource OmniDividerStyle}"/>
-                    <ComboBox x:Name="QuickLocationScope" Grid.Column="4"
+                    <Border Style="{StaticResource SearchFieldShellStyle}" Height="Auto" Padding="12,0"
+                            BorderBrush="{DynamicResource Atlas.AccentBrush}">
+                        <DockPanel>
+                            <Path Data="{StaticResource Icon.Search}" Style="{StaticResource LineIcon14Style}" Margin="0,0,11,0"/>
+                            <TextBox x:Name="SearchBox" AutomationProperties.Name="Quick Search query"
+                                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource SearchFieldTextBoxStyle}" Template="{StaticResource SearchInputTemplate}"
+                                     FontSize="16" ui:ControlHelper.PlaceholderText="{Binding QuickSearchTargets.Placeholder}"/>
+                        </DockPanel>
+                    </Border>
+                    <ComboBox x:Name="QuickLocationScope" Grid.Column="1" Width="205" Margin="6,0,0,0" FontSize="13"
                               Foreground="{DynamicResource Atlas.InkBrush}" Background="{DynamicResource Atlas.SurfaceBrush}"
                               BorderBrush="{DynamicResource Atlas.Line2Brush}"
                               ItemsSource="{Binding ScopeOptions}"
@@ -86,7 +183,7 @@
                               DisplayMemberPath="DisplayName"
                               AutomationProperties.Name="Quick Search location scope"
                               ToolTip="Choose which folder or indexed locations Quick Search uses"
-                              VerticalAlignment="Center"
+                              VerticalAlignment="Stretch" VerticalContentAlignment="Center"
                               MinHeight="30">
                         <ComboBox.ItemContainerStyle>
                             <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
@@ -103,54 +200,39 @@
                             </Style>
                         </ComboBox.ItemContainerStyle>
                     </ComboBox>
-                </Grid>
-            </Border>
-
-            <StackPanel x:Name="QuickScopeHeader" Grid.Row="1" Margin="2,9,2,8">
-                <Border BorderBrush="{DynamicResource Atlas.LineBrush}"
-                        BorderThickness="1"
-                        CornerRadius="6"
-                        Background="{DynamicResource Atlas.Surface2Brush}"
-                        Padding="8"
-                        Margin="0,0,0,8"
-                        Visibility="{Binding IsFolderScope, Converter={StaticResource BoolToVisibility}}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="Folder"
-                                   Style="{StaticResource StatusStrongStyle}"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,10,0"/>
-                        <TextBox Grid.Column="1"
-                                 Text="{Binding QuickFolderPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                 Style="{StaticResource OmniPathBoxStyle}"
-                                 VerticalAlignment="Center"/>
-                        <Button Grid.Column="2"
-                                AutomationProperties.Name="Choose Quick Search folder"
-                                Command="{Binding ChooseQuickFolderCommand}"
-                                Style="{StaticResource IconButtonStyle}"
-                                Width="{DynamicResource AppDensity.QuickFolderButtonSize}"
-                                Height="{DynamicResource AppDensity.QuickFolderButtonSize}"
-                                Margin="8,0,0,0"
-                                ToolTip="Choose folder">
-                            <ui:FontIcon Glyph="&#xE838;" FontSize="13"/>
-                        </Button>
-                    </Grid>
-                </Border>
-
-                <Border BorderBrush="{DynamicResource Atlas.LineBrush}" BorderThickness="1" CornerRadius="6"
-                        Background="{DynamicResource Atlas.Surface2Brush}" Padding="8" Margin="0,0,0,8"
-                        Visibility="{Binding IsSelectedIndexedScope, Converter={StaticResource BoolToVisibility}}">
-                    <StackPanel>
-                        <ToggleButton x:Name="QuickLocationSelectionButton" Content="{Binding LocationSelectionSummary}"
+                    <Grid Grid.Column="2">
+                        <ToggleButton x:Name="QuickFolderButton" Margin="6,0,0,0" Width="42" MinWidth="0" Height="Auto"
                                       FocusVisualStyle="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}"
-                                      Width="Auto" MinWidth="100"
+                                      Style="{StaticResource SearchOptionsToggleButtonStyle}" Padding="0" ToolTip="{Binding QuickFolderPath}"
+                                      AutomationProperties.Name="Edit Quick Search folder" AutomationProperties.HelpText="{Binding QuickFolderPath}"
+                                      Visibility="{Binding IsFolderScope, Converter={StaticResource BoolToVisibility}}">
+                            <Path Data="{StaticResource Icon.Folder}" Style="{StaticResource LineIconStyle}"/>
+                        </ToggleButton>
+                        <Popup PlacementTarget="{Binding ElementName=QuickFolderButton}" Placement="Bottom"
+                               IsOpen="{Binding IsChecked, ElementName=QuickFolderButton, Mode=TwoWay}"
+                               StaysOpen="False" AllowsTransparency="True" Opened="OnFolderOpened">
+                            <Border Style="{StaticResource DropdownCardStyle}" Width="460" PreviewKeyDown="OnFolderKeyDown"
+                                    DataContext="{Binding DataContext, ElementName=QuickFolderButton}" KeyboardNavigation.TabNavigation="Cycle">
+                                <StackPanel>
+                                    <TextBlock Text="Selected folder" Style="{StaticResource MenuSectionLabelStyle}"/>
+                                    <DockPanel Margin="8,4">
+                                        <Button DockPanel.Dock="Right" AutomationProperties.Name="Choose Quick Search folder"
+                                                Command="{Binding ChooseQuickFolderCommand}" Style="{StaticResource SecondaryButtonStyle}"
+                                                Margin="8,0,0,0" Content="Browse"/>
+                                        <TextBox x:Name="QuickFolderBox" AutomationProperties.Name="Quick Search folder"
+                                                 Text="{Binding QuickFolderPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                 Foreground="{DynamicResource Atlas.InkBrush}" Background="{DynamicResource Atlas.SurfaceBrush}"
+                                                 VerticalContentAlignment="Center" Padding="8,3"/>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+                        </Popup>
+                        <ToggleButton x:Name="QuickLocationSelectionButton" Content="{Binding LocationSelectionSummary}"
+                                      Visibility="{Binding IsSelectedIndexedScope, Converter={StaticResource BoolToVisibility}}"
+                                      FocusVisualStyle="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}"
+                                      Margin="6,0,0,0" Height="Auto" MinWidth="90" Padding="8,0"
                                       Command="{Binding RefreshLocationSelectionsCommand}"
-                                      HorizontalAlignment="Left" MinHeight="28" Padding="9,3"
-                                      Style="{StaticResource InlineToggleButtonStyle}"
+                                      Style="{StaticResource SearchOptionsToggleButtonStyle}"
                                       ToolTip="Choose the indexed locations included in Quick Search"
                                       AutomationProperties.Name="Choose Quick Search indexed locations"/>
                         <Popup PlacementTarget="{Binding ElementName=QuickLocationSelectionButton}"
@@ -185,219 +267,334 @@
                                 </StackPanel>
                             </Border>
                         </Popup>
-                    </StackPanel>
-                </Border>
-
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding StageText}"
-                               Style="{StaticResource StatusStrongStyle}" MaxWidth="200" TextTrimming="CharacterEllipsis"
-                               ToolTip="{Binding StageText}" VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="1"
-                               Text="{Binding StatusText}"
-                               Style="{StaticResource StatusTextStyle}"
-                               Margin="16,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                               ToolTip="{Binding StatusText}"/>
-                    <Button x:Name="OpenFullSearchButton" Grid.Column="2" Content="Open full search"
-                            Command="{Binding OpenFullSearchCommand}" ToolTip="{Binding FullSearchHandoffSummary}"
-                            AutomationProperties.Name="Open Quick Search query in full search"
-                            Style="{StaticResource UnderlineLinkButtonStyle}" Margin="12,0,0,0"/>
+                    </Grid>
+                    <ToggleButton x:Name="QuickTargetsButton" Grid.Column="3" Margin="6,0,0,0"
+                                  Style="{StaticResource SearchOptionsToggleButtonStyle}" Height="Auto" MinWidth="104" Padding="10,0"
+                                  FocusVisualStyle="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}"
+                                  ToolTip="Choose what to search" AutomationProperties.Name="Search in"
+                                  AutomationProperties.HelpText="{Binding QuickSearchTargets.Caption}">
+                        <DockPanel>
+                            <Path DockPanel.Dock="Right" Data="{StaticResource Icon.ChevronDown}" Style="{StaticResource LineIcon12Style}"
+                                  VerticalAlignment="Center" Margin="10,0,0,0"/>
+                            <StackPanel>
+                                <TextBlock Text="Search in" FontSize="11" FontWeight="Normal" Foreground="{DynamicResource Atlas.Ink2Brush}"/>
+                                <TextBlock Text="{Binding QuickSearchTargets.Caption}" FontSize="13" Foreground="{DynamicResource Atlas.InkBrush}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </ToggleButton>
+                    <Popup x:Name="QuickTargetsPopup" PlacementTarget="{Binding ElementName=QuickTargetsButton}"
+                           IsOpen="{Binding IsChecked, ElementName=QuickTargetsButton, Mode=TwoWay}"
+                           Placement="Bottom" StaysOpen="False" AllowsTransparency="True" Opened="OnQuickTargetsOpened">
+                        <Border Style="{StaticResource DropdownCardStyle}" Width="222" Padding="14,10"
+                                DataContext="{Binding DataContext.QuickSearchTargets, ElementName=QuickTargetsButton}"
+                                KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="OnTargetsKeyDown">
+                            <StackPanel>
+                                <TextBlock Text="Search in" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"
+                                           Foreground="{DynamicResource Atlas.InkBrush}"/>
+                                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource QuickSearchTargetChoices}"
+                                                Focusable="False" HorizontalContentAlignment="Stretch"/>
+                                <TextBlock Text="Keep at least one selected." Margin="0,6,0,0"
+                                           FontSize="12" Foreground="{DynamicResource Atlas.Ink2Brush}"/>
+                                <TextBlock Text="Choose a folder or indexed locations to search contents." TextWrapping="Wrap"
+                                           Margin="0,6,0,0" FontSize="12" Foreground="{DynamicResource Atlas.Ink2Brush}"
+                                           Visibility="{Binding MetadataOnly, Converter={StaticResource BoolToVisibility}}"/>
+                            </StackPanel>
+                        </Border>
+                    </Popup>
+                    <Button Grid.Column="4" Style="{StaticResource IconButtonStyle}" Margin="6,0,0,0" Width="30" Height="30"
+                            Click="OnCloseClick" AutomationProperties.Name="Close Quick Search" ToolTip="Close">
+                        <Path Data="{StaticResource Icon.Close}" Style="{StaticResource LineIcon14Style}"/>
+                    </Button>
                 </Grid>
+            </Grid>
+
+            <StackPanel x:Name="QuickScopeHeader" Grid.Row="1" Margin="14,0">
                 <TextBlock x:Name="QuickLocationScopeNotice" Text="{Binding LocationScopeNotice}"
-                           Foreground="{DynamicResource Atlas.Ink2Brush}" FontSize="11" Margin="0,4,0,0"
+                           Foreground="{DynamicResource Atlas.Ink2Brush}" FontSize="11" Margin="0,3,0,2"
                            TextTrimming="CharacterEllipsis" ToolTip="{Binding LocationScopeNotice}"
-                           AutomationProperties.Name="Quick Search location coverage" AutomationProperties.LiveSetting="Polite"/>
+                           AutomationProperties.Name="Quick Search location coverage" AutomationProperties.LiveSetting="Polite">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </StackPanel>
 
             <Grid Grid.Row="2">
-                <ListBox x:Name="ResultsList"
-                         AutomationProperties.Name="Quick Search results"
-                         ItemsSource="{Binding Results}"
-                         SelectedItem="{Binding SelectedResult, Mode=TwoWay}"
-                         Style="{StaticResource ResultsListStyle}"
-                         MouseDoubleClick="OnResultDoubleClick"
-                         PreviewMouseLeftButtonDown="OnResultsPreviewMouseLeftButtonDown"
-                         PreviewMouseMove="OnResultsPreviewMouseMove">
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource ResultCardContainerStyle}">
-                            <Setter Property="AutomationProperties.Name" Value="{Binding DisplayName}"/>
-                            <Setter Property="AutomationProperties.HelpText" Value="{Binding DisplayDirectory}"/>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate DataType="{x:Type vm:FileResultViewModel}">
-                            <Grid Margin="{DynamicResource AppDensity.QuickResultCardInnerMargin}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-
-                                <Border Style="{StaticResource TypeBadgeStyle}"
-                                        Background="{Binding FileName, Converter={StaticResource TypeBrush}}">
-                                    <TextBlock Text="{Binding FileName, Converter={StaticResource TypeLabel}}"
-                                               Style="{StaticResource TypeBadgeTextStyle}"/>
-                                </Border>
-
-                                <StackPanel Grid.Column="1" Margin="12,0,14,0">
-                                    <TextBlock Text="{Binding DisplayName}" Style="{StaticResource ResultNameStyle}"/>
-                                    <TextBlock Text="{Binding DisplayDirectory}" Style="{StaticResource ResultPathStyle}"/>
-                                    <TextBlock Text="{Binding MailSummaryText}" Style="{StaticResource ResultPathStyle}"
-                                               Visibility="{Binding HasMailMessage, Converter={StaticResource BoolToVisibility}}"/>
-                                    <ItemsControl ItemsSource="{Binding VisibleHits}" Margin="0,6,0,0">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Text="{Binding LineNumber}"
-                                                               Style="{StaticResource LineNoStyle}"
-                                                               Width="{DynamicResource AppDensity.QuickLineNoWidth}"/>
-                                                    <TextBlock Grid.Column="1"
-                                                               Style="{StaticResource LineTextStyle}"
-                                                               hl:HitHighlight.Hit="{Binding}"/>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-
-                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                    <Border Style="{StaticResource HitsPillStyle}" Margin="0,0,0,8">
-                                        <TextBlock Style="{StaticResource HitsPillTextStyle}">
-                                            <Run Text="{Binding HitCount, Mode=OneWay}"/><Run Text=" hits"/>
-                                        </TextBlock>
-                                    </Border>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <Button Command="{Binding DataContext.OpenOcrPreviewCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                AutomationProperties.Name="Open OCR preview"
-                                                CommandParameter="{Binding}"
-                                                Visibility="{Binding HasImageOcrPreview, Converter={StaticResource BoolToVisibility}}"
-                                                Style="{StaticResource IconButtonStyle}"
-                                                Width="{DynamicResource AppDensity.PreviewIconButtonSize}"
-                                                Height="{DynamicResource AppDensity.PreviewIconButtonSize}"
-                                                ToolTip="Open OCR preview">
-                                            <ui:FontIcon Glyph="&#xE8A5;" FontSize="13"/>
-                                        </Button>
-                                        <Button Command="{Binding DataContext.OpenResultCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                AutomationProperties.Name="Open result"
-                                                CommandParameter="{Binding}"
-                                                Style="{StaticResource IconButtonStyle}"
-                                                Width="{DynamicResource AppDensity.PreviewIconButtonSize}"
-                                                Height="{DynamicResource AppDensity.PreviewIconButtonSize}"
-                                                ToolTip="Open">
-                                            <ui:FontIcon Glyph="&#xE8E5;" FontSize="13"/>
-                                        </Button>
-                                        <Button Command="{Binding DataContext.RevealResultCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                AutomationProperties.Name="Reveal result in Explorer"
-                                                CommandParameter="{Binding}"
-                                                Style="{StaticResource IconButtonStyle}"
-                                                Width="{DynamicResource AppDensity.PreviewIconButtonSize}"
-                                                Height="{DynamicResource AppDensity.PreviewIconButtonSize}"
-                                                ToolTip="Reveal in Explorer">
-                                            <ui:FontIcon Glyph="&#xE838;" FontSize="13"/>
-                                        </Button>
-                                        <Button Command="{Binding DataContext.CopyResultPathCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                AutomationProperties.Name="Copy result path"
-                                                CommandParameter="{Binding}"
-                                                Style="{StaticResource IconButtonStyle}"
-                                                Width="{DynamicResource AppDensity.PreviewIconButtonSize}"
-                                                Height="{DynamicResource AppDensity.PreviewIconButtonSize}"
-                                                ToolTip="Copy path">
-                                            <ui:FontIcon Glyph="&#xE8C8;" FontSize="13"/>
-                                        </Button>
-                                        <Button Command="{Binding DataContext.PinResultCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                AutomationProperties.Name="{Binding PinActionText}"
-                                                CommandParameter="{Binding}"
-                                                Style="{StaticResource IconButtonStyle}"
-                                                Width="{DynamicResource AppDensity.PreviewIconButtonSize}"
-                                                Height="{DynamicResource AppDensity.PreviewIconButtonSize}"
-                                                ToolTip="{Binding PinActionText}">
-                                            <ui:FontIcon Glyph="{Binding PinGlyph}" FontSize="13"/>
-                                        </Button>
-                                    </StackPanel>
-                                </StackPanel>
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-
-                <StackPanel HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            MaxWidth="300">
-                    <StackPanel.Style>
-                        <Style TargetType="StackPanel">
-                            <Setter Property="Visibility" Value="Collapsed"/>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="QuickResultsColumn" Width="2*" MinWidth="200"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition x:Name="QuickPreviewColumn" Width="3*" MinWidth="340"/>
+                </Grid.ColumnDefinitions>
+                <Grid>
+                    <Grid.Style>
+                        <Style TargetType="Grid">
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding Results.Count}" Value="0">
-                                    <Setter Property="Visibility" Value="Visible"/>
+                                <DataTrigger Binding="{Binding IsPreviewVisible}" Value="False">
+                                    <Setter Property="Grid.ColumnSpan" Value="3"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
-                    </StackPanel.Style>
-                    <ui:FontIcon Glyph="&#xE721;" FontSize="38" Opacity="0.22" HorizontalAlignment="Center" Margin="0,0,0,12"/>
-                    <TextBlock Text="No quick results" Style="{StaticResource EmptyTitleStyle}"/>
-                    <TextBlock Text="Start typing to stream filename, path, and indexed content matches."
-                               Style="{StaticResource EmptyBodyStyle}"/>
-                </StackPanel>
+                    </Grid.Style>
+                    <ListBox x:Name="ResultsList"
+                             AutomationProperties.Name="Quick Search results"
+                             ItemsSource="{Binding Results}"
+                             SelectedItem="{Binding SelectedResult, Mode=TwoWay}"
+                             Style="{StaticResource ResultsListStyle}" Padding="10,8" VirtualizingPanel.ScrollUnit="Pixel"
+                             MouseDoubleClick="OnResultDoubleClick"
+                             PreviewMouseLeftButtonDown="OnResultsPreviewMouseLeftButtonDown"
+                             PreviewMouseMove="OnResultsPreviewMouseMove">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource QuickRow}">
+                                <Setter Property="AutomationProperties.Name" Value="{Binding DisplayName}"/>
+                                <Setter Property="AutomationProperties.HelpText" Value="{Binding DisplayDirectory}"/>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:FileResultViewModel}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="34" Height="34" CornerRadius="8" VerticalAlignment="Top" Margin="0,0,11,0"
+                                            Background="{Binding FileName, Converter={StaticResource TypeTint}}">
+                                        <Grid>
+                                            <Path Data="{StaticResource Icon.Folder}" Style="{StaticResource LineIconStyle}" HorizontalAlignment="Center"
+                                                  Visibility="{Binding IsDirectory, Converter={StaticResource BoolToVisibility}}"/>
+                                            <Viewbox StretchDirection="DownOnly" Margin="3" Visibility="{Binding IsDirectory, Converter={StaticResource InverseBoolToVisibility}}">
+                                                <Grid TextElement.FontSize="10.5" TextElement.FontWeight="Bold">
+                                                    <TextBlock Text="{Binding FileName, Converter={StaticResource TypeLabel}}"
+                                                               Visibility="{DynamicResource AppStyle.TypeBadgeColoredVisibility}"
+                                                               Foreground="{Binding FileName, Converter={StaticResource TypeInk}}"/>
+                                                    <TextBlock Text="{Binding FileName, Converter={StaticResource TypeLabel}}"
+                                                               Visibility="{DynamicResource AppStyle.TypeBadgeNeutralVisibility}"
+                                                               Foreground="{DynamicResource Atlas.InkBrush}"/>
+                                                </Grid>
+                                            </Viewbox>
+                                        </Grid>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock hl:HitHighlight.Text="{Binding DisplayName}" hl:HitHighlight.Hit="{Binding NameMatch}"
+                                                   hl:HitHighlight.FilterText="{Binding QuickNameFilter}"
+                                                   FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" ToolTip="{Binding FullPath}"/>
+                                        <TextBlock Text="{Binding DisplayDirectory}" TextTrimming="CharacterEllipsis" FontSize="12"
+                                                   Margin="0,1,0,0" Foreground="{DynamicResource Atlas.Ink2Brush}" ToolTip="{Binding DisplayDirectory}"/>
+                                        <TextBlock Text="{Binding MailSummaryText}" Style="{StaticResource ResultPathStyle}"
+                                                   Visibility="{Binding HasMailMessage, Converter={StaticResource BoolToVisibility}}"/>
+                                        <TextBlock hl:HitHighlight.Hit="{Binding QuickExcerpt}" hl:HitHighlight.PrefixLocation="True"
+                                                   TextTrimming="CharacterEllipsis" FontSize="13" Margin="0,2,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding QuickExcerpt}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <ui:FontIcon Grid.Column="2" Glyph="&#xE718;" FontSize="13" Margin="6,4,0,0" VerticalAlignment="Top"
+                                                 Visibility="{Binding IsPinned, Converter={StaticResource BoolToVisibility}}"/>
+                                    <Border Grid.ColumnSpan="3" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                            Background="{DynamicResource Atlas.SurfaceBrush}" CornerRadius="7">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <!-- Don't lay out five action buttons on every row while typing. -->
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Setter Property="Opacity" Value="0"/>
+                                                <Setter Property="IsHitTestVisible" Value="False"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                        <Setter Property="Opacity" Value="1"/>
+                                                        <Setter Property="IsHitTestVisible" Value="True"/>
+                                                    </DataTrigger>
+                                                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                        <Setter Property="Opacity" Value="1"/>
+                                                        <Setter Property="IsHitTestVisible" Value="True"/>
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource QuickResultActions}"/>
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="300" Margin="20"
+                                Visibility="{Binding HasResults, Converter={StaticResource InverseBoolToVisibility}}">
+                        <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource QuickTitle}"/>
+                        <TextBlock Text="{Binding EmptyHint}" Style="{StaticResource QuickDetail}"/>
+                    </StackPanel>
+                </Grid>
+
+                <Border Grid.Column="1" Width="1" Background="{DynamicResource Atlas.LineBrush}"
+                        Visibility="{Binding Visibility, ElementName=QuickPreviewSplitter}" IsHitTestVisible="False"/>
+                <GridSplitter x:Name="QuickPreviewSplitter" Grid.Column="1" Width="8"
+                              Style="{StaticResource ColumnSplitterStyle}"
+                              Visibility="{Binding IsPreviewVisible, Converter={StaticResource BoolToVisibility}}"
+                              MouseDoubleClick="OnQuickPreviewSplitterDoubleClick"
+                              AutomationProperties.Name="Resize Quick Search results and preview"
+                              ToolTip="Drag to resize the panes. Double-click to reset."/>
+
+                <Border x:Name="InlinePreviewBorder" Grid.Column="2"
+                        PreviewMouseDown="OnPreviewInteraction" PreviewKeyDown="OnPreviewInteraction"
+                        Visibility="{Binding IsPreviewVisible, Converter={StaticResource BoolToVisibility}}"
+                        Background="{DynamicResource Atlas.Surface2Brush}">
+                    <Grid>
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    Visibility="{Binding HasSelectedResult, Converter={StaticResource InverseBoolToVisibility}}">
+                            <TextBlock Text="Preview" Style="{StaticResource QuickTitle}"/>
+                            <TextBlock Text="The selected file shows here." Style="{StaticResource QuickDetail}"/>
+                        </StackPanel>
+                        <DockPanel Visibility="{Binding HasSelectedResult, Converter={StaticResource BoolToVisibility}}">
+                            <DockPanel DockPanel.Dock="Top" Background="{DynamicResource Atlas.SurfaceBrush}" LastChildFill="True">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButtonStyle}" Margin="5,8,12,0"
+                                        Width="28" Height="28" Command="{Binding NextMatchCommand}" x:Name="QuickNextMatch"
+                                        ToolTip="Next match" AutomationProperties.Name="Next match">
+                                    <Path Data="{StaticResource Icon.ArrowDown}" Style="{StaticResource LineIcon14Style}"/>
+                                </Button>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding MatchPosition}" Margin="8,8,0,0" VerticalAlignment="Center"
+                                           FontSize="12" Foreground="{DynamicResource Atlas.Ink2Brush}" AutomationProperties.LiveSetting="Polite"/>
+                                <TextBlock Text="{Binding SelectedResult.DisplayName}" ToolTip="{Binding SelectedResult.FullPath}"
+                                           FontSize="14" FontWeight="Bold" Margin="18,8,0,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TabControl x:Name="QuickPreviewTabs" SelectedIndex="1" Style="{StaticResource FilePreviewTabsStyle}"
+                                        Background="{DynamicResource Atlas.SurfaceBrush}" AutomationProperties.Name="Quick Search preview views">
+                                <TabControl.Template>
+                                    <ControlTemplate TargetType="TabControl">
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="*"/>
+                                            </Grid.RowDefinitions>
+                                            <Border Background="{TemplateBinding Background}" Padding="16,0,0,0">
+                                                <TabPanel IsItemsHost="True" HorizontalAlignment="Left"/>
+                                            </Border>
+                                            <ContentPresenter Grid.Row="1" ContentSource="SelectedContent"/>
+                                        </Grid>
+                                    </ControlTemplate>
+                                </TabControl.Template>
+                                <TabItem Header="Matches" Padding="10,7">
+                                    <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Atlas.LineBrush}">
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Bottom">
+                                                <ToggleButton Content="Show context" IsChecked="{Binding IsContextVisible, Mode=TwoWay}"
+                                                              HorizontalAlignment="Left" Style="{StaticResource InlineToggleButtonStyle}"
+                                                              Width="110" Margin="10,4" FocusVisualStyle="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
+                                                <DockPanel Height="112" Margin="12,0,12,8" Visibility="{Binding IsContextVisible, Converter={StaticResource BoolToVisibility}}">
+                                                    <Border DockPanel.Dock="Left"
+                                                            Visibility="{Binding HasImageOcrPreview, Converter={StaticResource BoolToVisibility}}"
+                                                            Width="150"
+                                                            Margin="0,0,10,0"
+                                                            BorderBrush="{DynamicResource Atlas.LineBrush}"
+                                                            BorderThickness="1"
+                                                            Background="{DynamicResource Atlas.PaperBrush}"
+                                                            ToolTip="{Binding ImageOcrPreview.Label}"
+                                                            ClipToBounds="True">
+                                                        <Viewbox Stretch="Uniform">
+                                                            <Canvas Width="{Binding ImageOcrPreview.SourceWidth}"
+                                                                    Height="{Binding ImageOcrPreview.SourceHeight}">
+                                                                <Image Source="{Binding ImageOcrPreview.ImagePath}"
+                                                                       Width="{Binding ImageOcrPreview.SourceWidth}"
+                                                                       Height="{Binding ImageOcrPreview.SourceHeight}"
+                                                                       Stretch="Fill"/>
+                                                                <Rectangle Canvas.Left="{Binding ImageOcrPreview.X}"
+                                                                           Canvas.Top="{Binding ImageOcrPreview.Y}"
+                                                                           Width="{Binding ImageOcrPreview.Width}"
+                                                                           Height="{Binding ImageOcrPreview.Height}"
+                                                                           Stroke="#FFFFCE54"
+                                                                           StrokeThickness="6"
+                                                                           Fill="#33FFCE54"/>
+                                                            </Canvas>
+                                                        </Viewbox>
+                                                    </Border>
+                                                    <TextBox x:Name="QuickMatchesPreview" Text="{Binding PreviewContent, Mode=OneWay}"
+                                                             AutomationProperties.Name="Quick Search matching text preview"
+                                                             Style="{StaticResource PreviewCodeBoxStyle}"
+                                                             BorderThickness="0"
+                                                             Background="Transparent"
+                                                             Padding="0"/>
+                                                </DockPanel>
+                                            </StackPanel>
+                                            <ListBox x:Name="QuickMatchList" ItemsSource="{Binding Matches}" Padding="10,10,10,0"
+                                                     SelectedItem="{Binding CurrentMatch, Mode=TwoWay}" SelectionChanged="OnMatchSelectionChanged"
+                                                     AutomationProperties.Name="Quick Search matches" Style="{StaticResource ResultsListStyle}"
+                                                     VirtualizingPanel.ScrollUnit="Pixel">
+                                                <ListBox.ItemContainerStyle>
+                                                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource QuickRow}">
+                                                        <Setter Property="Padding" Value="6,3"/>
+                                                    </Style>
+                                                </ListBox.ItemContainerStyle>
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="0.26*" MaxWidth="112"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding Location}" ToolTip="{Binding Location}" TextTrimming="CharacterEllipsis"
+                                                                       FontSize="12" Margin="0,1,10,0" Foreground="{DynamicResource Atlas.Ink2Brush}"/>
+                                                            <TextBlock Grid.Column="1" hl:HitHighlight.Hit="{Binding DisplayHit}" TextWrapping="Wrap" FontSize="13" LineHeight="19"/>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </DockPanel>
+                                    </Border>
+                                </TabItem>
+                                <TabItem Header="File preview" Padding="10,7">
+                                    <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Atlas.LineBrush}">
+                                        <controls:FileDocumentPreview x:Name="QuickFileDocumentPreview" IsResultPane="True"
+                                                                       Result="{Binding DocumentResult}" PreferredHit="{Binding PreferredHit}"
+                                                                       FallbackText="{Binding PreviewContent}"/>
+                                    </Border>
+                                </TabItem>
+                            </TabControl>
+                        </DockPanel>
+                    </Grid>
+                </Border>
             </Grid>
 
-            <Border x:Name="InlinePreviewBorder" Grid.Row="3"
-                    Visibility="{Binding IsPreviewVisible, Converter={StaticResource BoolToVisibility}}"
-                    Background="{DynamicResource Atlas.Surface2Brush}"
-                    BorderBrush="{DynamicResource Atlas.LineBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="10"
-                    Margin="0,10,0,0"
-                    Height="324" MaxHeight="420">
-                <TabControl SelectedIndex="1" Style="{StaticResource FilePreviewTabsStyle}" AutomationProperties.Name="Quick Search preview views">
-                    <TabItem Header="Matches">
-                        <DockPanel LastChildFill="True">
-                            <Border DockPanel.Dock="Left"
-                                    Visibility="{Binding HasImageOcrPreview, Converter={StaticResource BoolToVisibility}}"
-                                    Width="150"
-                                    Margin="0,0,10,0"
-                                    BorderBrush="{DynamicResource Atlas.LineBrush}"
-                                    BorderThickness="1"
-                                    Background="{DynamicResource Atlas.PaperBrush}"
-                                    ToolTip="{Binding ImageOcrPreview.Label}"
-                                    ClipToBounds="True">
-                                <Viewbox Stretch="Uniform">
-                                    <Canvas Width="{Binding ImageOcrPreview.SourceWidth}"
-                                            Height="{Binding ImageOcrPreview.SourceHeight}">
-                                        <Image Source="{Binding ImageOcrPreview.ImagePath}"
-                                               Width="{Binding ImageOcrPreview.SourceWidth}"
-                                               Height="{Binding ImageOcrPreview.SourceHeight}"
-                                               Stretch="Fill"/>
-                                        <Rectangle Canvas.Left="{Binding ImageOcrPreview.X}"
-                                                   Canvas.Top="{Binding ImageOcrPreview.Y}"
-                                                   Width="{Binding ImageOcrPreview.Width}"
-                                                   Height="{Binding ImageOcrPreview.Height}"
-                                                   Stroke="#FFFFCE54"
-                                                   StrokeThickness="6"
-                                                   Fill="#33FFCE54"/>
-                                    </Canvas>
-                                </Viewbox>
-                            </Border>
-                            <TextBox x:Name="QuickMatchesPreview" Text="{Binding PreviewContent, Mode=OneWay}"
-                                     AutomationProperties.Name="Quick Search matching text preview"
-                                     Style="{StaticResource PreviewCodeBoxStyle}"
-                                     BorderThickness="0"
-                                     Background="Transparent"
-                                     Padding="0"/>
+            <Border x:Name="QuickFooter" Grid.Row="3" BorderBrush="{DynamicResource Atlas.LineBrush}"
+                    BorderThickness="0,1,0,0" Padding="18,10">
+                <DockPanel>
+                    <Button x:Name="OpenFullSearchButton" DockPanel.Dock="Right" Content="Open full search"
+                            Command="{Binding OpenFullSearchCommand}" ToolTip="{Binding FullSearchHandoffSummary}"
+                            AutomationProperties.Name="Open Quick Search query in full search" ToolTipService.ShowOnDisabled="True"
+                            Style="{StaticResource SecondaryButtonStyle}" Height="34" Margin="12,0,0,0"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <DockPanel HorizontalAlignment="Left" TextElement.Foreground="{DynamicResource Atlas.Ink2Brush}">
+                            <Button DockPanel.Dock="Right" Content="{Binding PreviewShortcutHint}" Command="{Binding TogglePreviewCommand}"
+                                    Style="{StaticResource LinkButtonStyle}" ToolTip="Toggle preview" FontSize="12" Margin="0"
+                                    Foreground="{DynamicResource Atlas.Ink2Brush}" AutomationProperties.Name="Toggle preview"/>
+                            <TextBlock DockPanel.Dock="Right" FontSize="12" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value=" · "/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ShortcutHint}" Value=""><Setter Property="Text" Value=""/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Text="{Binding ShortcutHint}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                         </DockPanel>
-                    </TabItem>
-                    <TabItem Header="File preview">
-                        <controls:FileDocumentPreview x:Name="QuickFileDocumentPreview" Result="{Binding SelectedResult}" FallbackText="{Binding PreviewContent}"/>
-                    </TabItem>
-                </TabControl>
+                        <TextBlock Text="{Binding StatusText}" Style="{StaticResource StatusTextStyle}" ToolTip="{Binding StageText}"
+                                   TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
+                </DockPanel>
             </Border>
         </Grid>
     </Border>

@@ -42,6 +42,8 @@ public sealed class AppSettingsSerializationTests
             SemanticMaximumResults = 10,
             EnableLocalReranker = false,
             QuickSearchIncludeContent = false,
+            QuickSearchIncludeFileNames = false,
+            QuickSearchIncludeFolderNames = true,
             QuickSearchFolderPath = @"C:\Quick",
             Shortcuts = new AppShortcutSettings
             {
@@ -208,6 +210,8 @@ public sealed class AppSettingsSerializationTests
         Assert.Equal(@"C:\FileSearch\Models", loaded.SemanticModelPacksDirectory);
         Assert.False(loaded.EnableLocalReranker);
         Assert.False(loaded.QuickSearchIncludeContent);
+        Assert.False(loaded.QuickSearchIncludeFileNames);
+        Assert.True(loaded.QuickSearchIncludeFolderNames);
         Assert.Equal(@"C:\Quick", loaded.QuickSearchFolderPath);
         Assert.Equal(AppShortcutGesture.CtrlL, loaded.Shortcuts.FocusQuery);
         Assert.Equal(AppShortcutGesture.Disabled, loaded.Shortcuts.RenameSelectedResult);

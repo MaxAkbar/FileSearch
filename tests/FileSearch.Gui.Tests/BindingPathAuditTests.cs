@@ -53,6 +53,7 @@ public sealed class BindingPathAuditTests
         typeof(WorkflowConditionViewModel),
         typeof(WorkflowParameterSetViewModel),
         typeof(QuickIndexedLocationSelection),
+        typeof(QuickSearchTargetsViewModel),
         typeof(DriveNameIndexItemViewModel),
         typeof(AppShortcutBindingViewModel),
         typeof(QuickSearchShortcutBindingViewModel),

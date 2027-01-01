@@ -76,6 +76,37 @@ public sealed class IndexViewModelTests
     }, TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
 
     [Fact]
+    public Task QuickSearchDefersIndexReadsUntilBothWindowsAreIdle() => StaTestDispatcher.RunAsync(async () =>
+    {
+        var reads = 0;
+        var fileIndex = new FakeFileIndex { OnDatabaseInfoRead = () => Interlocked.Increment(ref reads) };
+        var local = new FakeIndexingService();
+        var settings = new FakeSettingsService();
+        var status = new StatusBarViewModel();
+        var application = new ApplicationSettingsViewModel(settings, status);
+        var history = new HistoryViewModel(settings, application, status);
+        var launcher = new FakeFileLauncher();
+        using var main = new SearchViewModel(new NullSearcher(), new ExtractorRegistry([]), new QueryFactory(),
+            new FakePreviewService(), launcher, settings, new FakeFileTypeOptionsStore(), new FakeFolderPicker(), history, status);
+        using var quick = new QuickSearchViewModel(new NullSearcher(), new QueryFactory(), new FakePreviewService(),
+            launcher, settings, main, new FakeFolderPicker());
+        using var index = new IndexViewModel(fileIndex, local, settings, application, launcher,
+            new InlineDispatcher(), main, status, quickSearch: quick);
+
+        quick.IsSearching = true;
+        await index.StartBackgroundIndexingAsync();
+        local.RaiseStatus(new IndexingStatus(true, false, false, 0, "Quick Search active"));
+        Assert.Equal("Compact when idle", index.CompactIndexDatabaseActionText);
+        Assert.Equal(0, Volatile.Read(ref reads));
+        main.IsSearching = true;
+        quick.Dismiss();
+        Assert.Equal(0, Volatile.Read(ref reads));
+        main.IsSearching = false;
+        await WaitUntilAsync(() => index.IndexHealthSummaryText == "No indexed roots");
+        Assert.Equal(2, Volatile.Read(ref reads));
+    }, TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+    [Fact]
     public Task FailedDatabaseSummaryDoesNotImmediatelyRescanForHealth() => StaTestDispatcher.RunAsync(async () =>
     {
         var reads = 0;

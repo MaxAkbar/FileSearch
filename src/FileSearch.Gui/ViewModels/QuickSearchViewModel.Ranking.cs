@@ -1,17 +1,20 @@
 using System.Diagnostics;
 using System.IO;
+using System.IO.Enumeration;
 using System.Threading.Channels;
 using FileSearch.Core.Engine;
 using FileSearch.Core.Queries;
+using FileSearch.Core.Walker;
 using FileSearch.Gui.Services;
 
 namespace FileSearch.Gui.ViewModels;
 
 public sealed partial class QuickSearchViewModel
 {
-    // The two metadata sources each contribute at most 80 names. Live discovery
-    // can also show one provisional match before its bounded ranked scan finishes.
-    private const int MaxCandidateFiles = MaxResultFiles * 3 + 1;
+    // Keep the first screen available while the bounded live scan ranks its
+    // final 80. The drive index and content search each add at most 80 more.
+    private const int InitialLiveResults = 16;
+    private const int MaxCandidateFiles = MaxResultFiles * 3 + InitialLiveResults;
     private readonly HashSet<SearchHitIdentity> _contentHitsSeen = [];
     private readonly HashSet<string> _contentFilesSeen = new(StringComparer.OrdinalIgnoreCase);
     private QuickSearchNameRanking? _nameRanking;
@@ -20,13 +23,13 @@ public sealed partial class QuickSearchViewModel
     private bool _selectingAutomatically;
     private bool _selectionBindingNeedsRestore;
 
-    private int CompareCandidates(FileResultViewModel left, FileResultViewModel right)
+    private static int CompareCandidates(FileResultViewModel left, FileResultViewModel right)
     {
-        int order = CandidateScore(right).CompareTo(CandidateScore(left));
+        int order = right.QuickNameScore.CompareTo(left.QuickNameScore);
         if (order != 0) return order;
         // Backend scores use different scales; they never override lexical name
         // relevance. They only order content-only results with no name relevance.
-        if (CandidateScore(left) == 0)
+        if (left.QuickNameScore == 0)
         {
             order = FiniteScore(right.BestScore).CompareTo(FiniteScore(left.BestScore));
             if (order != 0) return order;
@@ -35,9 +38,6 @@ public sealed partial class QuickSearchViewModel
         if (order != 0) return order;
         return StringComparer.OrdinalIgnoreCase.Compare(left.ResultKey, right.ResultKey);
     }
-
-    private double CandidateScore(FileResultViewModel file) =>
-        file.IsStoreMessage ? 0 : _nameRanking?.Score(file.FullPath, file.IsDirectory) ?? 0;
 
     private static double FiniteScore(double score) => double.IsFinite(score) ? score : 0;
 
@@ -56,6 +56,7 @@ public sealed partial class QuickSearchViewModel
 
     private void ProjectRankedResults()
     {
+        int previousCount = Results.Count;
         var selected = SelectedResult;
         var ordered = _filesByPath.Values.Order(Comparer<FileResultViewModel>.Create(CompareCandidates)).Take(MaxResultFiles).ToList();
         if (_hasExplicitSelection && selected is not null && _filesByPath.ContainsKey(selected.ResultKey) && !ordered.Contains(selected))
@@ -78,6 +79,11 @@ public sealed partial class QuickSearchViewModel
             }
         }
         finally { _updatingRankedResults = false; }
+        if (Results.Count != previousCount)
+        {
+            if (previousCount == 0 || Results.Count == 0) OnPropertyChanged(nameof(HasResults));
+            OnPropertyChanged(nameof(ResultCountText));
+        }
 
         if (!_hasExplicitSelection || selected is null)
             SelectAutomatically(ordered.FirstOrDefault());
@@ -95,7 +101,7 @@ public sealed partial class QuickSearchViewModel
         finally { _selectingAutomatically = false; }
     }
 
-    private sealed record MetadataCandidate(string Path, double Score);
+    private sealed record MetadataCandidate(string Path, bool IsDirectory, double Score);
 
     private static int CompareMetadataCandidates(MetadataCandidate left, MetadataCandidate right)
     {
@@ -104,51 +110,75 @@ public sealed partial class QuickSearchViewModel
     }
 
     private static async Task<bool> EnqueueRankedFilesystemMetadataMatchesAsync(
-        IReadOnlyList<string> roots, string text, ChannelWriter<QueuedHit> pendingHits,
+        IReadOnlyList<string> roots, string text, bool includeFiles, bool includeFolders, ChannelWriter<QueuedHit> pendingHits,
         int scanBudgetMilliseconds, CancellationToken token)
     {
-        var terms = SplitMetadataTerms(text);
-        if (terms.Length == 0) return false;
+        var query = new QuickSearchNameQuery(text) { RequireNameTerm = !includeFiles || !includeFolders };
         var ranking = QuickSearchNameRanking.Compile(text);
         var candidates = new List<MetadataCandidate>(MaxResultFiles + 1);
         var candidatePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var published = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var comparer = Comparer<MetadataCandidate>.Create(CompareMetadataCandidates);
         long matches = 0;
         bool expired = false;
         var started = Stopwatch.GetTimestamp();
-        foreach (string root in roots)
+        var directories = new Stack<string>(roots.Reverse());
+        var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = true };
+        while (directories.TryPop(out string? directory))
         {
             token.ThrowIfCancellationRequested();
             if (IsMetadataScanBudgetSpent(started, scanBudgetMilliseconds)) { expired = true; break; }
-            if (!Directory.Exists(root)) continue;
-            foreach (string path in EnumerateFilesSafe(root, token))
+            try
             {
-                token.ThrowIfCancellationRequested();
-                if (IsMetadataScanBudgetSpent(started, scanBudgetMilliseconds)) { expired = true; goto Complete; }
-                if (!MetadataMatches(path, terms)) continue;
-                if (candidatePaths.Contains(path)) continue;
-                var candidate = new MetadataCandidate(path, ranking.Score(path));
-                // Keep early feedback while collecting the best names across the
-                // existing bounded scan, rather than stopping at the first 80.
-                if (matches++ == 0) await pendingHits.WriteAsync(ToQueued(candidate), token).ConfigureAwait(false);
-                int position = candidates.BinarySearch(candidate, comparer);
-                if (position < 0) position = ~position;
-                if (position >= MaxResultFiles) continue;
-                candidates.Insert(position, candidate);
-                candidatePaths.Add(path);
-                if (candidates.Count > MaxResultFiles)
+                // Use the attributes returned by the directory listing. A second
+                // listing and a stat for each child are expensive on large trees.
+                var entries = new FileSystemEnumerable<(string? Path, bool IsDirectory)>(directory,
+                    (ref FileSystemEntry entry) => (entry.IsDirectory || includeFiles ? entry.ToFullPath() : null, entry.IsDirectory), options)
                 {
-                    candidatePaths.Remove(candidates[MaxResultFiles].Path);
-                    candidates.RemoveAt(MaxResultFiles);
+                    ShouldIncludePredicate = static (ref FileSystemEntry entry) => !entry.IsDirectory ||
+                        (entry.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) == 0 &&
+                        !WalkerOptions.DefaultExcludeDirectories.Contains(entry.FileName.ToString())
+                };
+                foreach (var (path, isDirectory) in entries)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (IsMetadataScanBudgetSpent(started, scanBudgetMilliseconds)) { expired = true; goto Complete; }
+                    if (path is null) continue; // Folder-only search still checks the budget in large directories.
+                    if (isDirectory)
+                    {
+                        directories.Push(path);
+                        if (!includeFolders) continue;
+                    }
+                    if (!query.IsMatch(path) || candidatePaths.Contains(path)) continue;
+                    var candidate = new MetadataCandidate(path, isDirectory, ranking.Score(path, isDirectory));
+                    matches++;
+                    if (published.Count < InitialLiveResults && published.Add(path))
+                        await pendingHits.WriteAsync(ToQueued(candidate), token).ConfigureAwait(false);
+                    int position = candidates.BinarySearch(candidate, comparer);
+                    if (position < 0) position = ~position;
+                    if (position >= MaxResultFiles) continue;
+                    candidates.Insert(position, candidate);
+                    candidatePaths.Add(path);
+                    if (candidates.Count > MaxResultFiles)
+                    {
+                        candidatePaths.Remove(candidates[MaxResultFiles].Path);
+                        candidates.RemoveAt(MaxResultFiles);
+                    }
                 }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // An inaccessible or removed directory should not stop the remaining roots.
             }
         }
     Complete:
         foreach (var candidate in candidates)
-            await pendingHits.WriteAsync(ToQueued(candidate), token).ConfigureAwait(false);
+            if (!published.Contains(candidate.Path))
+                await pendingHits.WriteAsync(ToQueued(candidate), token).ConfigureAwait(false);
         return expired || matches > MaxResultFiles;
 
         static QueuedHit ToQueued(MetadataCandidate candidate) => new(new Hit(candidate.Path, 0,
-            "Filename/path match", [], HitKind.Metadata, Score: candidate.Score), false);
+            candidate.IsDirectory ? "Folder name match" : "Filename/path match", [], HitKind.Metadata,
+            Score: candidate.Score), candidate.IsDirectory);
     }
 }

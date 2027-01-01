@@ -1644,8 +1644,10 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
                 }
                 NotifySearchCoverageChanged();
             });
+            bool bothNameTargets = searchTargets.Contains(SearchTarget.FileNames) && searchTargets.Contains(SearchTarget.FolderNames);
             var requests = searchTargets.Select(searchTarget => new SearchRequest(
-                quickMatching && searchTarget != SearchTarget.Content ? new QuickSearchNameQuery(searchText, matchCase) : query,
+                quickMatching && searchTarget != SearchTarget.Content
+                    ? new QuickSearchNameQuery(searchText, matchCase) { RequireNameTerm = !bothNameTargets } : query,
                 roots, walkerOptions[searchTarget], ReportProgress, useIndex,
                 message =>
                 {
@@ -1657,7 +1659,10 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
                 },
                 quickMatching && searchTarget != SearchTarget.Content ? null : searchText,
                 quickMatching && searchTarget != SearchTarget.Content ? null : mode,
-                searchTarget, semanticOptions, MatchFilePaths: quickMatching && searchTarget != SearchTarget.Content)).ToArray();
+                searchTarget, semanticOptions, MatchFilePaths: quickMatching && searchTarget != SearchTarget.Content)
+            {
+                IncludeFileMetadataMatches = !quickMatching || searchTarget != SearchTarget.Content || bothNameTargets
+            }).ToArray();
 
             // Consume the hit stream on the thread pool and flush to the UI
             // in timed batches. The hand-off channel is bounded so the engine
@@ -1684,6 +1689,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
                         var reportedIndexed = false;
                         await foreach (var hit in _searcher.SearchAsync(request, token).ConfigureAwait(false))
                         {
+                            if (hit.Kind == HitKind.Metadata && !request.IncludeFileMetadataMatches) continue;
                             if (roots.Count > 1)
                             {
                                 if (!seen.Add(SearchHitIdentity.Create(hit))) continue;

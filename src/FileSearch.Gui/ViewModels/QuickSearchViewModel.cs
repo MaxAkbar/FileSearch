@@ -9,13 +9,13 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FileSearch.Core.Engine;
 using FileSearch.Core.Indexing;
 using FileSearch.Core.Queries;
 using FileSearch.Core.Volumes;
-using FileSearch.Core.Walker;
 using FileSearch.Gui.Services;
 using FileSearch.Gui.Settings;
 
@@ -29,7 +29,6 @@ public sealed record QuickSearchScopeOption(QuickSearchScopeKind Value, string D
 public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
 {
     private const int SearchDebounceMilliseconds = 35;
-    private const int DrainDelayMilliseconds = 16;
     private const int MaxResultFiles = 80;
     private const int MaxHits = 500;
     private const int MaxPinnedResults = 20;
@@ -77,7 +76,8 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
         _mainSearch = mainSearch;
         _folderPicker = folderPicker;
         _indexUsageStore = indexUsageStore;
-        _includeContentMatches = _settingsService.Current.QuickSearchIncludeContent;
+        QuickSearchTargets = new QuickSearchTargetsViewModel(settingsService);
+        QuickSearchTargets.SelectionChanged += OnTargetsChanged;
         _quickFolderPath = ResolveInitialQuickFolderPath();
         _mainSearch.RefreshLocationSelections();
         _mainSearch.SelectedIndexedRoots.CollectionChanged += OnSelectedIndexedRootsChanged;
@@ -116,9 +116,10 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
         ? "Entire machine metadata stays in Quick Search. Choose a folder or indexed locations to open full search."
         : !_mainSearch.SearchCommand.CanExecute(null)
             ? "Finish or cancel the current main-window operation before opening full search."
-            : "Open full search with this scope and Quick matching: all literal words in names/paths, one literal phrase in content.";
+            : "Open full search with the same scope, selected targets and Quick Search matching.";
 
-    [ObservableProperty] private string _searchText = string.Empty;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(EmptyTitle)), NotifyPropertyChangedFor(nameof(EmptyHint))]
+    private string _searchText = string.Empty;
     [ObservableProperty] private QuickSearchScopeOption? _selectedScope;
     private FileResultViewModel? _selectedResult;
     private bool _changingPreviewSelection;
@@ -135,14 +136,23 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
                 return;
             }
             if (value is not null && !string.IsNullOrWhiteSpace(SearchText) && !Results.Contains(value)) return;
-            if (!SetProperty(ref _selectedResult, value)) return;
-            if (!_selectingAutomatically) MarkSelectionExplicit();
+            if (ReferenceEquals(_selectedResult, value)) return;
+            if (_selectedResult is not null) _selectedResult.PropertyChanged -= OnSelectedFileChanged;
+            SetProperty(ref _selectedResult, value);
+            if (value is not null) value.PropertyChanged += OnSelectedFileChanged;
+            if (!_selectingAutomatically && value is not null) _hasExplicitSelection = true;
             OnSelectedResultChanged(value);
         }
     }
-    [ObservableProperty] private bool _isSearching;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(EmptyTitle)), NotifyPropertyChangedFor(nameof(EmptyHint))]
+    private bool _isSearching;
     [ObservableProperty] private bool _isPreviewVisible;
-    [ObservableProperty] private bool _includeContentMatches;
+    public QuickSearchTargetsViewModel QuickSearchTargets { get; }
+    public bool IncludeContentMatches
+    {
+        get => QuickSearchTargets.Contents;
+        set => QuickSearchTargets.Contents = value;
+    }
     [ObservableProperty] private string _quickFolderPath = string.Empty;
     [ObservableProperty] private string _previewContent = string.Empty;
     [ObservableProperty] private ImageOcrPreviewViewModel? _imageOcrPreview;
@@ -153,10 +163,17 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
 
     public bool HasResults => Results.Count > 0;
 
+    public string EmptyTitle => string.IsNullOrWhiteSpace(SearchText) ? "Start typing" : IsSearching ? "Searching…" : "No quick results";
+    public string EmptyHint => string.IsNullOrWhiteSpace(SearchText)
+        ? "Results appear as you type. Use Search in to choose what to match."
+        : IsSearching ? "Results will appear here as they arrive." : "Try another scope, or open the full search.";
+
     /// <summary>Keeps an intentional result selection steady as later matches arrive.</summary>
     public void MarkSelectionExplicit()
     {
-        if (SelectedResult is not null && !_hasExplicitSelection) _hasExplicitSelection = true;
+        if (SelectedResult is null) return;
+        _hasExplicitSelection = true;
+        if (IsPreviewVisible) DocumentResult = SelectedResult;
     }
 
     public bool HasImageOcrPreview => ImageOcrPreview is not null;
@@ -174,10 +191,13 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
             RefreshScopeOptions();
             SelectedScope = ScopeOptions.FirstOrDefault(option => option.Value == CurrentConfiguredScope())
                 ?? ScopeOptions.FirstOrDefault();
-            IncludeContentMatches = _settingsService.Current.QuickSearchIncludeContent;
+            QuickSearchTargets.Refresh(!CanSearchContent);
             QuickFolderPath = ResolveInitialQuickFolderPath();
             SearchText = string.Empty;
-            IsPreviewVisible = false;
+            IsPreviewVisible = true;
+            IsContextVisible = false;
+            OnPropertyChanged(nameof(ShortcutHint));
+            OnPropertyChanged(nameof(PreviewShortcutHint));
             PreviewContent = string.Empty;
             ImageOcrPreview = null;
             LoadPinnedResults();
@@ -192,6 +212,8 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
     {
         CancelSearch();
         _previewCts?.Cancel();
+        IsPreviewVisible = false;
+        DocumentResult = null;
         IsSearching = false;
     }
 
@@ -201,24 +223,15 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
         if (_isPreparing)
             return;
 
-        CancelSearch();
-        _previewCts?.Cancel();
-        IsPreviewVisible = false;
-        PreviewContent = string.Empty;
-        ImageOcrPreview = null;
-        ResetResults();
-
         if (string.IsNullOrWhiteSpace(value))
         {
+            CancelSearch();
             IsSearching = false;
             LoadPinnedResults();
             return;
         }
 
-        var cts = new CancellationTokenSource();
-        _searchCts?.Dispose();
-        _searchCts = cts;
-        _ = SearchAfterDebounceAsync(value.Trim(), _searchGeneration, cts.Token);
+        RestartSearch(value.Trim());
     }
 
     partial void OnSelectedScopeChanged(QuickSearchScopeOption? value)
@@ -231,21 +244,18 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
             _settingsService.Update(settings => settings.QuickSearchLastScope = value.Value);
         }
 
-        if (!_isPreparing && !string.IsNullOrWhiteSpace(SearchText))
-            RestartSearch(SearchText.Trim());
-
+        QuickSearchTargets.Refresh(!CanSearchContent);
+        OnTargetsChanged();
         OnPropertyChanged(nameof(CanSearchContent));
-        OnPropertyChanged(nameof(ContentSearchSummary));
         OnPropertyChanged(nameof(IsFolderScope));
         OnPropertyChanged(nameof(IsSelectedIndexedScope));
         RefreshLocationScopeNotice();
         NotifyFullSearchHandoffChanged();
     }
 
-    partial void OnIncludeContentMatchesChanged(bool value)
+    private void OnTargetsChanged()
     {
-        _settingsService.Update(settings => settings.QuickSearchIncludeContent = value);
-        OnPropertyChanged(nameof(ContentSearchSummary));
+        OnPropertyChanged(nameof(IncludeContentMatches));
 
         if (!_isPreparing && !string.IsNullOrWhiteSpace(SearchText))
             RestartSearch(SearchText.Trim());
@@ -262,6 +272,15 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
 
     private void OnSelectedResultChanged(FileResultViewModel? value)
     {
+        CurrentMatch = null;
+        if (value is not null && IsPreviewVisible && _selectingAutomatically && IsSearching && _searchCts is not null)
+        {
+            DocumentResult = null;
+            _ = ShowAutomaticPreviewAsync(value, _searchCts.Token);
+        }
+        else DocumentResult = IsPreviewVisible ? value : null;
+        Matches.Clear();
+        AppendMatches();
         OnPropertyChanged(nameof(HasSelectedResult));
         OpenResultCommand.NotifyCanExecuteChanged();
         RevealResultCommand.NotifyCanExecuteChanged();
@@ -269,12 +288,12 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
         PinResultCommand.NotifyCanExecuteChanged();
         PreviewResultCommand.NotifyCanExecuteChanged();
         OpenOcrPreviewCommand.NotifyCanExecuteChanged();
-        if (IsPreviewVisible && value is not null && !_changingPreviewSelection)
+        if (IsPreviewVisible && IsContextVisible && value is not null && !_changingPreviewSelection)
             _ = LoadPreviewAsync(value);
-        else if (value is null)
+        else
         {
             _previewCts?.Cancel();
-            PreviewContent = string.Empty;
+            PreviewContent = value?.BuildStoredHitPreview() ?? string.Empty;
             ImageOcrPreview = null;
         }
     }
@@ -362,7 +381,7 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
             return Task.CompletedTask;
 
         _changingPreviewSelection = true;
-        try { SelectedResult = result; MarkSelectionExplicit(); }
+        try { SelectedResult = result; MarkSelectionExplicit(); IsContextVisible = true; }
         finally { _changingPreviewSelection = false; }
         return LoadPreviewAsync(result);
     }
@@ -448,7 +467,7 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
         if (!CanOpenFullSearch()) return;
         var scope = SelectedScope?.Value ?? CurrentConfiguredScope();
         if (!_mainSearch.ApplyQuickSearchHandoff(SearchText.Trim(), LocationScopeFor(scope),
-            SelectedIndexedRoots.ToArray(), QuickFolderPath, IncludeContentMatches && CanSearchContent, SelectedResult))
+            SelectedIndexedRoots.ToArray(), QuickFolderPath, QuickSearchTargets.Selected, SelectedResult))
         {
             StatusText = string.IsNullOrWhiteSpace(_mainSearch.HandoffFailureText)
                 ? "Finish or cancel the current main-window operation before opening full search."
@@ -520,19 +539,6 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
 
     public bool IsFolderScope => SelectedScope?.Value == QuickSearchScopeKind.CurrentFolder;
 
-    public string ContentSearchSummary
-    {
-        get
-        {
-            if (!CanSearchContent)
-                return "Content search requires an indexed scope";
-
-            return _mainSearch.EnableImageOcr
-                ? "Include indexed content matches, including image OCR when indexed"
-                : "Include indexed content matches";
-        }
-    }
-
     public AppShortcutGesture GetShortcut(QuickSearchShortcutAction action)
     {
         var shortcuts = _settingsService.Current.QuickSearchShortcuts ?? QuickSearchShortcutSettings.CreateDefaults();
@@ -572,9 +578,12 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        QuickSearchTargets.SelectionChanged -= OnTargetsChanged;
+        if (_selectedResult is not null) _selectedResult.PropertyChanged -= OnSelectedFileChanged;
         _mainSearch.SelectedIndexedRoots.CollectionChanged -= OnSelectedIndexedRootsChanged;
         _mainSearch.PropertyChanged -= OnMainSearchStateChanged;
         CancelSearch();
+        IsSearching = false;
         _previewCts?.Cancel();
         _searchCts?.Dispose();
         _previewCts?.Dispose();
@@ -591,6 +600,15 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
         catch (OperationCanceledException)
         {
         }
+        catch (Exception ex)
+        {
+            if (IsCurrentSearch(generation, token))
+                StatusText = $"Search failed: {ex.Message}";
+        }
+        finally
+        {
+            if (IsCurrentSearch(generation, token)) IsSearching = false;
+        }
     }
 
     private bool IsCurrentSearch(long generation, CancellationToken token) =>
@@ -605,6 +623,9 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
     private void RestartSearch(string text)
     {
         CancelSearch();
+        IsSearching = true;
+        StatusText = "Searching...";
+        StageText = string.Empty;
         ResetResults();
         var cts = new CancellationTokenSource();
         _searchCts?.Dispose();
@@ -614,12 +635,12 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
 
     private async Task SearchAsync(string text, long generation, CancellationToken token)
     {
-        ResetResults();
-        _nameRanking = QuickSearchNameRanking.Compile(text);
-        IsSearching = true;
-        ImageOcrPreview = null;
-        StageText = "Filename and path matches";
-        StatusText = "Searching...";
+        var includeFiles = QuickSearchTargets.FileNames;
+        var includeFolders = QuickSearchTargets.FolderNames;
+        var includeContent = QuickSearchTargets.Contents;
+        var includeNames = includeFiles || includeFolders;
+        _nameRanking = includeNames ? QuickSearchNameRanking.Compile(text) : null;
+        StageText = includeNames ? "Searching names" : "Searching contents";
 
         var scope = SelectedScope?.Value ?? CurrentConfiguredScope();
         var machine = scope == QuickSearchScopeKind.EntireMachineMetadata;
@@ -644,21 +665,19 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
         if (!IsCurrentSearch(generation, token)) return;
         if (roots.Count == 0)
         {
-            IsSearching = false;
             StatusText = machine ? "No ready fixed drives were found."
                 : scope == QuickSearchScopeKind.CurrentFolder ? "Choose an existing folder to search."
                 : LocationScopeNotice;
             return;
         }
 
-        Query query;
+        Query? query;
         try
         {
-            query = _queryFactory.Build(text, QueryMode.PlainText, caseSensitive: false);
+            query = includeContent ? _queryFactory.Build(text, QueryMode.PlainText, caseSensitive: false) : null;
         }
         catch (Exception ex)
         {
-            IsSearching = false;
             StatusText = $"Invalid query: {ex.Message}";
             return;
         }
@@ -673,10 +692,12 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
             SingleWriter = false,
             FullMode = BoundedChannelFullMode.Wait,
         });
-        var metadataProducer = Task.Run(() => EnqueueMetadataMatchesAsync(
-            roots, text, pendingHits.Writer,
-            machine ? MachineMetadataScanBudgetMilliseconds : ScopedMetadataScanBudgetMilliseconds,
-            producerToken), producerToken);
+        var metadataProducer = includeNames
+            ? Task.Run(() => EnqueueMetadataMatchesAsync(
+                roots, text, includeFiles, includeFolders, pendingHits.Writer,
+                machine ? MachineMetadataScanBudgetMilliseconds : ScopedMetadataScanBudgetMilliseconds,
+                producerToken), producerToken)
+            : Task.FromResult(false);
         var contentStatuses = new List<string>();
         var statusGate = new Lock();
         void RecordContentStatus(string message)
@@ -698,31 +719,44 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
             lock (statusGate) coverage = string.Join(" · ", contentStatuses);
             if (coverage.Length > 0) StatusText += " · Content: " + coverage;
         }
-        var includeContent = !machine && IncludeContentMatches && CanSearchContent;
-        var request = includeContent ? new SearchRequest(
+        var request = query is null ? null : new SearchRequest(
             query, roots, _mainSearch.BuildQuickSearchWalkerOptions(),
-            Progress: null, UseIndex: true, Status: RecordContentStatus, RawQuery: text, Mode: QueryMode.PlainText) : null;
+            Progress: null, UseIndex: true, Status: RecordContentStatus, RawQuery: text, Mode: QueryMode.PlainText)
+        {
+            IncludeFileMetadataMatches = includeFiles && includeFolders
+        };
         var contentProducer = request is not null
             ? Task.Run(async () =>
             {
                 try
                 {
                     await foreach (var hit in _searcher.SearchAsync(request, contentToken).ConfigureAwait(false))
+                    {
+                        if (hit.Kind == HitKind.Metadata && !request.IncludeFileMetadataMatches) continue;
                         await pendingHits.Writer.WriteAsync(new QueuedHit(hit, false, FromContentSearch: true), contentToken).ConfigureAwait(false);
+                    }
                 }
                 catch (OperationCanceledException) when (contentToken.IsCancellationRequested && !producerToken.IsCancellationRequested) { }
             }, contentToken)
             : Task.CompletedTask;
-        var producers = Task.WhenAll(metadataProducer, contentProducer);
+        // Let the first hit wake the reader immediately, including the first
+        // hit after a long gap. The last producer also wakes an empty search.
+        async Task CompleteChannelAsync()
+        {
+            try { await Task.WhenAll(metadataProducer, contentProducer).ConfigureAwait(false); }
+            finally { pendingHits.Writer.TryComplete(); }
+        }
+        var producers = CompleteChannelAsync();
 
         try
         {
-            while (IsCurrentSearch(generation, token))
+            while (await pendingHits.Reader.WaitToReadAsync(token).ConfigureAwait(true))
             {
+                // Coalesce a burst while giving queued input and rendering priority.
+                if (SynchronizationContext.Current is DispatcherSynchronizationContext)
+                    await Dispatcher.Yield(DispatcherPriority.Background);
+                if (!IsCurrentSearch(generation, token)) return;
                 DrainPendingHits(pendingHits.Reader, contentCts);
-                if (producers.IsCompleted && !pendingHits.Reader.TryPeek(out _))
-                    break;
-                await Task.Delay(DrainDelayMilliseconds, token).ConfigureAwait(true);
             }
 
             await producers.ConfigureAwait(true);
@@ -747,25 +781,23 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
             try { await producers.ConfigureAwait(true); }
             catch (OperationCanceledException) { }
             catch (Exception) { }
-            pendingHits.Writer.TryComplete();
-            if (IsCurrentSearch(generation, token))
-                IsSearching = false;
         }
     }
 
     private void DrainPendingHits(ChannelReader<QueuedHit> pendingHits, CancellationTokenSource contentCts)
     {
         var started = Stopwatch.GetTimestamp();
+        var groups = new Dictionary<string, (List<Hit> Hits, bool IsDirectory)>(_filesByPath.Comparer);
         var drained = 0;
-        while (drained < 128 && Stopwatch.GetElapsedTime(started) < TimeSpan.FromMilliseconds(8) &&
+        while (drained < MaxHits && Stopwatch.GetElapsedTime(started) < TimeSpan.FromMilliseconds(8) &&
                pendingHits.TryRead(out var pending))
         {
             var hit = pending.Hit;
-            var key = SearchHitIdentity.Create(hit);
             drained++;
+            if (pending.FromContentSearch && _contentLimitReached) continue;
+            var key = SearchHitIdentity.Create(hit);
             if (pending.FromContentSearch)
             {
-                if (_contentLimitReached) continue;
                 if (hit.Kind == HitKind.Content)
                 {
                     _hasIndexedContent |= hit.Route == HitRoute.Indexed;
@@ -783,34 +815,49 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
             }
             if (hit.Kind == HitKind.Metadata && hit.Route == HitRoute.Indexed && !_hasIndexedContent && !_hasLiveContent)
                 StageText = pending.FromContentSearch ? "Indexed name and path matches" : "Drive name index matches";
-            if (_seenHits.Contains(key))
-                continue;
+            if (!_seenHits.Add(key)) continue;
 
-            if (!_filesByPath.TryGetValue(hit.ResultKey, out var file))
+            if (!groups.TryGetValue(hit.ResultKey, out var group))
             {
+                group = (new List<Hit>(), pending.IsDirectory);
+                groups.Add(hit.ResultKey, group);
+            }
+            group.Hits.Add(hit);
+        }
+
+        if (groups.Count == 0) return;
+        // Publish a file once per batch so its bindings and the selected
+        // match list don't refresh once for every occurrence in that file.
+        bool rankingChanged = false;
+        foreach (var (resultKey, group) in groups)
+        {
+            if (!_filesByPath.TryGetValue(resultKey, out var file))
+            {
+                var first = group.Hits[0];
+                bool scoreName = (group.IsDirectory || QuickSearchTargets.FileNames) && first.MailMessage?.StoreFingerprint is null;
                 var recordOpened = _indexUsageStore is null ? null
                     : new Func<string, CancellationToken, Task>(_indexUsageStore.RecordFileOpenedAsync);
-                file = new FileResultViewModel(hit.Path, _fileLauncher, recordOpened, isDirectory: pending.IsDirectory)
+                file = new FileResultViewModel(first.Path, _fileLauncher, recordOpened, isDirectory: group.IsDirectory)
                 {
-                    IsPinned = hit.MailMessage?.StoreFingerprint is null && IsPinned(hit.Path),
+                    QuickNameFilter = scoreName ? SearchText : string.Empty,
+                    QuickNameScore = scoreName ? _nameRanking?.Score(first.Path, group.IsDirectory) ?? 0 : 0,
+                    IsPinned = first.MailMessage?.StoreFingerprint is null && IsPinned(first.Path),
                 };
-                file.AddHit(hit);
+                file.AddHits(group.Hits);
                 if (!AdmitCandidate(file)) { _hitLimitReached = true; continue; }
-                _filesByPath[hit.ResultKey] = file;
+                _filesByPath[resultKey] = file;
+                rankingChanged = true;
             }
             else
             {
-                file.AddHit(hit);
+                var oldScore = file.BestScore;
+                file.AddHits(group.Hits);
+                if (file.QuickNameScore == 0 && file.BestScore != oldScore) rankingChanged = true;
             }
-            _seenHits.Add(key);
         }
 
-        if (drained > 0)
-        {
-            ProjectRankedResults();
-            OnPropertyChanged(nameof(ResultCountText));
-            StatusText = $"{Results.Count:n0} results, {Results.Sum(file => file.HitCount):n0} hits";
-        }
+        if (rankingChanged) ProjectRankedResults();
+        StatusText = ResultSummary();
     }
 
     private readonly record struct QueuedHit(Hit Hit, bool IsDirectory, bool FromContentSearch = false);
@@ -821,8 +868,14 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
             ? $"Showing first {Results.Count:n0} ranked results · limited search"
             : Results.Count == 0
                 ? "No matches"
-                : $"{Results.Count:n0} results, {Results.Sum(file => file.HitCount):n0} hits";
+                : ResultSummary();
         StageText = Results.Count == 0 ? string.Empty : StageText;
+    }
+
+    private string ResultSummary()
+    {
+        int hits = Results.Sum(file => file.HitCount);
+        return $"{ResultCountText}, {hits:n0} {(hits == 1 ? "hit" : "hits")}";
     }
 
     private void ResetResults()
@@ -913,6 +966,8 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
     private async Task<bool> EnqueueMetadataMatchesAsync(
         IReadOnlyList<string> roots,
         string text,
+        bool includeFiles,
+        bool includeFolders,
         ChannelWriter<QueuedHit> pendingHits,
         int scanBudgetMilliseconds,
         CancellationToken token)
@@ -922,11 +977,13 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
         if (_volumeNameIndex is not null)
         {
             var result = await _volumeNameIndex
-                .SearchAsync(new VolumeTermSearchRequest(text, MaxResultFiles, ScopeRoots: roots), token)
+                .SearchAsync(new VolumeTermSearchRequest(text, MaxResultFiles, ScopeRoots: roots,
+                    IncludeFiles: includeFiles, IncludeFolders: includeFolders), token)
                 .ConfigureAwait(false);
             foreach (var match in result.Matches)
             {
                 token.ThrowIfCancellationRequested();
+                if (match.IsDirectory ? !includeFolders : !includeFiles) continue;
                 await pendingHits.WriteAsync(new QueuedHit(new Hit(
                     match.Path,
                     0,
@@ -942,7 +999,8 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
         }
 
         if (uncovered.Count > 0)
-            limited |= await EnqueueRankedFilesystemMetadataMatchesAsync(uncovered, text, pendingHits, scanBudgetMilliseconds, token).ConfigureAwait(false);
+            limited |= await EnqueueRankedFilesystemMetadataMatchesAsync(uncovered, text, includeFiles, includeFolders,
+                pendingHits, scanBudgetMilliseconds, token).ConfigureAwait(false);
         return limited;
     }
 
@@ -950,84 +1008,9 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
         scanBudgetMilliseconds > 0 &&
         Stopwatch.GetElapsedTime(started).TotalMilliseconds >= scanBudgetMilliseconds;
 
-    private static IEnumerable<string> EnumerateFilesSafe(string root, CancellationToken token)
-    {
-        var stack = new Stack<string>();
-        stack.Push(root);
-        while (stack.Count > 0)
-        {
-            token.ThrowIfCancellationRequested();
-            var directory = stack.Pop();
-
-            string[] files;
-            try
-            {
-                files = Directory.GetFiles(directory);
-            }
-            catch
-            {
-                continue;
-            }
-
-            foreach (var file in files)
-                yield return file;
-
-            string[] directories;
-            try
-            {
-                directories = Directory.GetDirectories(directory);
-            }
-            catch
-            {
-                continue;
-            }
-
-            foreach (var child in directories)
-            {
-                if (ShouldSkipDirectory(child))
-                    continue;
-
-                stack.Push(child);
-            }
-        }
-    }
-
-    private static bool ShouldSkipDirectory(string path)
-    {
-        try
-        {
-            var info = new DirectoryInfo(path);
-            if ((info.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) != 0)
-                return true;
-
-            return WalkerOptions.DefaultExcludeDirectories.Contains(info.Name);
-        }
-        catch
-        {
-            return true;
-        }
-    }
-
-    private static string[] SplitMetadataTerms(string text) =>
-        text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-    private static bool MetadataMatches(string path, IReadOnlyList<string> terms)
-    {
-        var fileName = Path.GetFileName(path);
-        foreach (var term in terms)
-        {
-            if (!fileName.Contains(term, StringComparison.OrdinalIgnoreCase) &&
-                !path.Contains(term, StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     private void OnResultsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        if (_updatingRankedResults) return;
         OnPropertyChanged(nameof(HasResults));
         OnPropertyChanged(nameof(ResultCountText));
     }

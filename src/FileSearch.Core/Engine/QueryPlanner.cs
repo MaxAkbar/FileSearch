@@ -15,7 +15,8 @@ public sealed class QueryPlanner : IQueryPlanner
         var expression = request.Expression;
         var contentExpression = expression;
 
-        if (request.Mode != QueryMode.Semantic && expression is not UnifiedQuery { HasMailCriteria: true })
+        if ((request.SearchTarget != SearchTarget.Content || request.IncludeFileMetadataMatches) &&
+            request.Mode != QueryMode.Semantic && expression is not UnifiedQuery { HasMailCriteria: true })
             AddProvider(providers, CandidateProviderKind.Metadata, RetrievalLayer.Instant);
 
         if (expression is UnifiedQuery unified)

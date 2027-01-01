@@ -108,9 +108,9 @@ internal static class LocationScopeSmoke
             Require(((FrameworkElement)window.FindName("IndexedScopeButton")).ActualWidth >= 80 &&
                 ((FrameworkElement)quickWindow.FindName("QuickLocationSelectionButton")).ActualWidth >= 80,
                 "Location chooser captions are clipped by a fixed-width icon-button style.");
-            var contentToggle = (CheckBox)quickWindow.FindName("QuickContentToggle");
+            var contentToggle = (ToggleButton)quickWindow.FindName("QuickTargetsButton");
             Require(contentToggle.Foreground is SolidColorBrush contentInk && quickWindow.Background is SolidColorBrush quickPaper &&
-                Contrast(contentInk.Color, quickPaper.Color) >= 4.5, "Quick Content label has insufficient contrast against the window.");
+                Contrast(contentInk.Color, quickPaper.Color) >= 4.5, "Quick Search target label has insufficient contrast against the window.");
             Save((FrameworkElement)((Popup)window.FindName("FolderMenu")).Child, ImagePath(output, "folder-dropdown"));
             await SetChoice(window, "FolderMenuButton", "MainLocationChoices", second, true);
             Require(search.SelectedIndexedRoots.Contains(second), "Main checkbox did not add its selected root.");

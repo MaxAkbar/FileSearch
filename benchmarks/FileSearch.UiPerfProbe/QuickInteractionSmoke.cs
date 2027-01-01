@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -29,7 +30,7 @@ internal static class QuickInteractionSmoke
         Directory.CreateDirectory(root);
         var paths = Enumerable.Range(0, 70).Select(index => Path.Combine(root, $"ordinary-needle-{index:00}.txt")).ToArray();
         string best = Path.Combine(root, "needle.txt");
-        foreach (string path in paths.Append(best)) File.WriteAllText(path, $"needle matching text from {Path.GetFileName(path)}");
+        foreach (string path in paths.Append(best)) File.WriteAllLines(path, [$"needle matching text from {Path.GetFileName(path)}", "Another needle on this line"]);
         var settings = new FakeSettingsService();
         settings.Current.QuickSearchDefaultScope = QuickSearchScopeKind.CurrentFolder;
         settings.Current.QuickSearchLastScope = QuickSearchScopeKind.CurrentFolder;
@@ -49,14 +50,55 @@ internal static class QuickInteractionSmoke
         main.SearchPath = root;
         using var quick = new QuickSearchViewModel(source, new QueryFactory(), preview, launcher, settings, main,
             new FakeFolderPicker(), volumeNameIndex: volume);
-        var window = new QuickSearchWindow { DataContext = quick, Width = 760, Height = 600, Left = -32000, Top = -32000,
+        var window = new QuickSearchWindow { DataContext = quick, Left = -32000, Top = -32000,
             WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false, ShowInTaskbar = false };
         int hides = 0;
         quick.RequestHide += (_, _) => hides++;
         var rows = new List<object>();
         try
         {
-            window.Show(); quick.PrepareForShow(); quick.SearchText = "needle";
+            window.Show(); quick.PrepareForShow(); await Settle();
+            Save(window, Path.ChangeExtension(output, ".empty.png"));
+            var folder = (System.Windows.Controls.Primitives.ToggleButton)window.FindName("QuickFolderButton");
+            var folderPath = (TextBox)window.FindName("QuickFolderBox");
+            folder.IsChecked = true;
+            await Settle();
+            Require(folderPath.IsVisible && folderPath.Text == root, "Selected folder popup lost the current search path.");
+            Require(Route(window, folder, Key.Escape) && folder.IsChecked == false && window.IsVisible,
+                "Escape did not close only the folder popup.");
+            rows.Add(new { check = "selected-folder-popup-retains-path" });
+            var targets = (ToggleButton)window.FindName("QuickTargetsButton");
+            var popup = (Popup)window.FindName("QuickTargetsPopup");
+            targets.IsChecked = true; await Settle();
+            var choices = Descendants(popup.Child).OfType<CheckBox>().ToDictionary(box => (string)box.Content);
+            Require(choices.Count == 3 && choices.Values.All(box => box.IsChecked == true), "Search targets did not default to all three.");
+            choices["File names"].SetCurrentValue(ToggleButton.IsCheckedProperty, false);
+            choices["Folder names"].SetCurrentValue(ToggleButton.IsCheckedProperty, false);
+            await Settle();
+            Require(!choices["Contents"].IsEnabled && quick.QuickSearchTargets.Caption == "Contents only" &&
+                    !settings.Current.QuickSearchIncludeFileNames && !settings.Current.QuickSearchIncludeFolderNames,
+                "Contents-only selection was not saved or the last checked target could be removed.");
+            Save((FrameworkElement)popup.Child, Path.ChangeExtension(output, ".targets.png"));
+            Save(window, Path.ChangeExtension(output, ".contents-only.png"));
+            targets.IsChecked = false;
+            quick.SelectedScope = quick.ScopeOptions.Single(option => option.Value == QuickSearchScopeKind.EntireMachineMetadata);
+            targets.IsChecked = true; await Settle();
+            Require(choices["Contents"].IsChecked == false && !choices["Contents"].IsEnabled &&
+                    choices["File names"].IsChecked == true && choices["Folder names"].IsChecked == true,
+                "Entire machine scope should temporarily offer names only.");
+            Save((FrameworkElement)popup.Child, Path.ChangeExtension(output, ".machine.png"));
+            targets.IsChecked = false;
+            quick.SelectedScope = quick.ScopeOptions.Single(option => option.Value == QuickSearchScopeKind.CurrentFolder);
+            targets.IsChecked = true; await Settle();
+            Require(choices["Contents"].IsChecked == true && choices["File names"].IsChecked == false &&
+                    choices["Folder names"].IsChecked == false, "Returning to a folder lost the contents-only selection.");
+            rows.Add(new { check = "machine-scope-temporary-names" });
+            choices["Folder names"].SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+            choices["File names"].SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+            Require(Route(window, targets, Key.Escape) && targets.IsChecked == false && window.IsVisible,
+                "Escape did not close only the search targets popup.");
+            rows.Add(new { check = "search-in-multiple-targets-last-choice-and-save" });
+            quick.SearchText = "needle";
             await WaitUntil(() => quick.Results.Count == paths.Length);
             await Settle();
             var list = (ListBox)window.FindName("ResultsList");
@@ -68,6 +110,62 @@ internal static class QuickInteractionSmoke
                 AutomationProperties.GetName(matches) == "Quick Search matching text preview", "Core Quick Search controls have no accessible names.");
             rows.Add(new { check = "query-results-preview-accessible-names" });
 
+            var header = (FrameworkElement)window.FindName("QuickSearchBar");
+            var handle = (FrameworkElement)window.FindName("QuickMoveHandle");
+            Require(header.InputHitTest(new Point(14, header.ActualHeight / 2)) == handle &&
+                    header.InputHitTest(new Point(header.ActualWidth / 2, 6)) == handle,
+                "The move grip or top padding is not draggable.");
+            foreach (var control in new FrameworkElement[] { query, scope, folder, targets })
+            {
+                var center = control.TranslatePoint(new Point(control.ActualWidth / 2, control.ActualHeight / 2), header);
+                Require(header.InputHitTest(center) is DependencyObject hit && (hit == control || control.IsAncestorOf(hit)),
+                    $"The move surface intercepted {control.Name}.");
+            }
+            rows.Add(new { check = "window-move-grip-and-toolbar-hit-targets" });
+
+            var tabs = (TabControl)window.FindName("QuickPreviewTabs");
+            var matchList = (ListBox)window.FindName("QuickMatchList");
+            var next = (Button)window.FindName("QuickNextMatch");
+            var pane = (FrameworkElement)window.FindName("InlinePreviewBorder");
+            Require(quick.IsPreviewVisible && pane.IsVisible && tabs.SelectedIndex == 1 &&
+                list.ActualWidth <= pane.TranslatePoint(new Point(), window).X && Math.Abs(pane.ActualHeight - list.ActualHeight) < 2,
+                "File preview did not open beside the results.");
+            await WaitUntil(() => quick.Matches.Count == 2 && quick.MatchPosition == "1 of 2");
+            Save(window, Path.ChangeExtension(output, ".preview.png"));
+            var splitter = (GridSplitter)window.FindName("QuickPreviewSplitter");
+            var dividerPoint = splitter.TranslatePoint(new Point(splitter.ActualWidth / 2, 20), window);
+            Require(window.InputHitTest(dividerPoint) is DependencyObject dividerHit &&
+                    (dividerHit == splitter || splitter.IsAncestorOf(dividerHit)),
+                "The divider outside the grip does not receive mouse input.");
+            var resize = (ITransformProvider)new GridSplitterAutomationPeer(splitter).GetPattern(PatternInterface.Transform)!;
+            double initialResults = list.ActualWidth, initialPreview = pane.ActualWidth;
+            resize.Move(150, 0); await Settle();
+            double widened = list.ActualWidth;
+            Require(widened > initialResults + 140 && pane.ActualWidth < initialPreview - 140,
+                "Moving the divider did not transfer space from preview to results.");
+            Save(window, Path.ChangeExtension(output, ".wide-results.png"));
+            resize.Move(-3000, 0); await Settle();
+            Require(list.ActualWidth >= 199 && pane.ActualWidth > initialPreview, "The results collapsed at the left limit.");
+            resize.Move(3000, 0); await Settle();
+            Require(pane.ActualWidth >= 339 && list.ActualWidth > widened, "The preview collapsed at the right limit.");
+            splitter.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+                { RoutedEvent = Control.MouseDoubleClickEvent });
+            await Settle();
+            Require(Math.Abs(list.ActualWidth - initialResults) < 2, "Double-click did not restore the default split.");
+            Press(window, splitter, Key.Right); await Settle();
+            Require(list.ActualWidth > initialResults + 10, "The splitter ignored the right arrow key.");
+            rows.Add(new { check = "resize-limit-reset-and-keyboard-split", initialResults, widened, initialPreview });
+            tabs.SelectedIndex = 0; await Settle();
+            Invoke(next); await Settle();
+            Require(quick.MatchPosition == "2 of 2" && matchList.SelectedIndex == 1 && quick.PreferredHit?.LineNumber == 2,
+                "Next match did not update the selected line and document target.");
+            Save(window, Path.ChangeExtension(output, ".matches.png"));
+            Invoke(next); await Settle();
+            Require(quick.MatchPosition == "1 of 2" && matchList.SelectedIndex == 0, "Next match did not wrap.");
+            tabs.SelectedIndex = 1;
+            window.Width = 760; window.Height = 600; await Settle();
+            rows.Add(new { check = "side-by-side-default-and-next-match-wrap" });
+
             Require(Route(window, query, Key.Down), "Down from query did not focus results.");
             var initiallySelected = quick.SelectedResult;
             Require(initiallySelected is not null, "Down did not select a result.");
@@ -77,7 +175,16 @@ internal static class QuickInteractionSmoke
             Press(window, selectedRow, Key.Down);
             var chosen = quick.SelectedResult ?? throw new InvalidOperationException("Keyboard navigation lost its selection.");
             Require(!ReferenceEquals(chosen, initiallySelected), "Keyboard navigation did not change the selection.");
-            Require(Route(window, selectedRow, Key.F4), "Preview shortcut was not handled.");
+            double beforeToggle = list.ActualWidth;
+            Require(Route(window, selectedRow, Key.F4) && !quick.IsPreviewVisible, "Preview shortcut did not hide the pane.");
+            await Settle();
+            var client = (FrameworkElement)window.FindName("QuickSearchLayout");
+            Require(!splitter.IsVisible && Math.Abs(list.ActualWidth - client.ActualWidth) < 1, "Results did not fill the hidden preview space.");
+            Require(Route(window, selectedRow, Key.F4) && quick.IsPreviewVisible, "Preview shortcut did not reopen the pane.");
+            await Settle();
+            Require(splitter.IsVisible && Math.Abs(list.ActualWidth - beforeToggle) < 2, "F4 lost the adjusted split.");
+            tabs.SelectedIndex = 0;
+            quick.IsContextVisible = true;
             await WaitUntil(() => quick.IsPreviewVisible && quick.PreviewContent.Contains(Path.GetFileName(chosen.FullPath), StringComparison.Ordinal));
             string previewBeforeArrival = quick.PreviewContent;
             source.Release.TrySetResult();
@@ -88,13 +195,12 @@ internal static class QuickInteractionSmoke
                 selectedIndex = quick.Results.IndexOf(chosen), first = quick.Results[0].ResultKey });
 
             int actions = launcher.ActionCount;
-            Require(!Route(window, scope, Key.Enter) && !Route(window, (CheckBox)window.FindName("QuickContentToggle"), Key.Enter),
+            Require(!Route(window, scope, Key.Enter) && !Route(window, targets, Key.Enter),
                 "Native scope/content Enter was intercepted by the result shortcut.");
             Require(launcher.ActionCount == actions && hides == 0, "Native control Enter opened a result.");
             rows.Add(new { check = "scope-and-content-enter-remain-native" });
 
-            var tabs = Descendants(window).OfType<TabControl>().Single(control => AutomationProperties.GetName(control) == "Quick Search preview views");
-            tabs.SelectedIndex = 0; await Settle(); matches.SelectAll();
+            matches.SelectAll();
             Require(!Route(window, matches, Key.C, ModifierKeys.Control) && !Route(window, matches, Key.Enter),
                 "Matches preview native copy/Enter was intercepted.");
             Require(!Route(window, query, Key.C, ModifierKeys.Control) && launcher.ActionCount == actions && hides == 0,
@@ -211,7 +317,7 @@ internal static class QuickInteractionSmoke
             foreach (var descendant in Descendants(child)) yield return descendant;
         }
     }
-    private static void Save(Window window, string path)
+    private static void Save(FrameworkElement window, string path)
     {
         window.UpdateLayout();
         var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
@@ -234,7 +340,12 @@ internal static class QuickInteractionSmoke
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public async IAsyncEnumerable<Hit> SearchAsync(SearchRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            foreach (string path in paths) { cancellationToken.ThrowIfCancellationRequested(); yield return new Hit(path, 1, "needle matching text", [], Score: 1); }
+            foreach (string path in paths)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return new Hit(path, 1, $"needle matching text from {Path.GetFileName(path)}", [new(0, 6)], Score: 1);
+                yield return new Hit(path, 2, "Another needle on this line", [new(8, 6)], Score: 1);
+            }
             await Release.Task.WaitAsync(cancellationToken);
             yield return new Hit(best, 1, "needle matching text", [], Score: 100);
         }

@@ -1899,6 +1899,30 @@ public sealed class FileIndexTests : IDisposable
     }
 
     [Fact]
+    public async Task ContentOnlySearchSkipsTheMetadataIndexEvenForLiteralQueries()
+    {
+        File.WriteAllText(Path.Combine(_root, "needle.txt"), "unrelated text");
+        string matching = Path.Combine(_root, "notes.txt");
+        File.WriteAllText(matching, "contains a needle");
+        await BuildAsync();
+
+        var statuses = new List<string>();
+        var request = new SearchRequest(new TermQuery("needle"), [_root], new WalkerOptions(), UseIndex: true,
+            RawQuery: "needle", Mode: QueryMode.PlainText, Status: statuses.Add) { IncludeFileMetadataMatches = false };
+        var hits = new List<Hit>();
+        await foreach (var hit in _index.SearchAsync(request, TestContext.Current.CancellationToken))
+            hits.Add(hit);
+
+        var result = Assert.Single(hits);
+        Assert.Equal(HitKind.Content, result.Kind);
+        Assert.Equal(matching, result.Path);
+        Assert.DoesNotContain("Using metadata index", statuses);
+        var plan = new QueryPlanner().CreatePlan(request);
+        Assert.False(plan.HasEnabledProvider(CandidateProviderKind.Metadata));
+        Assert.True(plan.HasEnabledProvider(CandidateProviderKind.Lexical));
+    }
+
+    [Fact]
     public async Task MetadataSearchRanksExactFilenameBeforePrefixMatch()
     {
         File.WriteAllText(Path.Combine(_root, "folder1-extra.txt"), "unrelated\n");

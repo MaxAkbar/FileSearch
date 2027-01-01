@@ -79,6 +79,8 @@ public sealed class AppSettings
     public bool QuickSearchRememberLastScope { get; set; } = true;
 
     public bool QuickSearchIncludeContent { get; set; } = true;
+    public bool QuickSearchIncludeFileNames { get; set; } = true;
+    public bool QuickSearchIncludeFolderNames { get; set; } = true;
 
     public string QuickSearchFolderPath { get; set; } = string.Empty;
 

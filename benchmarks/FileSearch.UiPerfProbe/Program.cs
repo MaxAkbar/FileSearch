@@ -109,6 +109,11 @@ internal static class Program
                     await QuickRankingBaseline.RunAsync(_output);
                     return;
                 }
+                if (args.Contains("--quick-stream-baseline"))
+                {
+                    await QuickStreamingBaseline.RunAsync(_output);
+                    return;
+                }
                 if (args.Contains("--replace-smoke"))
                 {
                     await ReplacementSmoke.RunAsync(_output, args.Contains("--time-preview"));

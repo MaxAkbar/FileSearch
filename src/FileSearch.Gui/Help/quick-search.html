@@ -44,6 +44,7 @@
             </section>
 
             <h2>Open Quick Search</h2>
+            <p>Drag the six dots beside the search box or the empty space along the top to move the window. Drag an edge to resize it. Quick Search opens on the active monitor each time.</p>
             <p>FileSearch must be running for the global hotkey to work. If <strong>Keep index updated after closing window</strong> is enabled, closing the main window keeps FileSearch in the tray and the hotkey remains available. The default hotkey is <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>.</p>
             <div class="table-wrap">
                 <table>
@@ -72,14 +73,15 @@
             <p>Change the global hotkey and quick-window action shortcuts in <strong>File &gt; Settings &gt; Quick Search</strong>. Main-window shortcuts are configured separately in <strong>File &gt; Settings &gt; Shortcuts</strong>. If a global hotkey is already reserved by Windows or another app, FileSearch reports that it could not register the hotkey. You can also open Quick Search from the FileSearch tray menu.</p>
 
             <h2>Search Names or Content</h2>
-            <p>Quick Search looks for filename and path matches as you type. Turn on <strong>Content</strong> in the quick window to add file-content matches as their indexed/live query returns. Both sources can arrive while the search is running. If an indexed location was built with Image OCR enabled, recognized image, scanned-PDF-page, and embedded document image text can appear in content results too.</p>
-            <p>Quick Search content matching uses the entire query as one case-insensitive literal substring. <code>john smith</code> matches that phrase; <code>john OR smith</code> includes the word <code>OR</code>, and quote characters are literal too. It does not split content terms into AND/OR expressions. Use the full search window with Unified or Boolean mode for operators and quoted-phrase syntax, or Unified fields such as <code>type:email</code>.</p>
-            <p>Filename and path matching has its own word-based behavior, described below; it can return a name even when the content does not contain the literal phrase. Indexed MSG/PST/OST messages appear with <strong>Content</strong> on when the selected folder content index includes document extraction; MSG/PST/OST attachment OCR is not supported.</p>
+            <p>Open <strong>Search in</strong> and check one or more options. Each result matches at least one of your choices. To switch from a single choice to another, check the new one first. Quick Search remembers your choices and shares them with <strong>File &gt; Settings &gt; Quick Search</strong>.</p>
             <ul class="plain-list">
-                <li><strong>Content on</strong> searches file names and paths, plus text and available OCR content within the selected scope. It requests indexed content; route details report indexed/live results and any allowed live fallback when coverage is unavailable or incomplete.</li>
-                <li><strong>Content off</strong> searches only file names and paths, which is useful for launcher-style lookup.</li>
-                <li>The <strong>Entire machine metadata</strong> scope is metadata-only. A folder or indexed-location scope is required for content search.</li>
+                <li><strong>Contents</strong> searches text inside files. Select it alone to exclude matches based only on a name or path.</li>
+                <li><strong>File names</strong> finds files by name. For example, <code>budget</code> finds <code>budget.xlsx</code>.</li>
+                <li><strong>Folder names</strong> finds folders by name. Select it alone to see matching folders without listing the files inside them.</li>
             </ul>
+            <p><strong>Entire machine metadata</strong> supports names only. If you chose Contents alone, Quick Search temporarily checks both name options. Switch back to a folder or indexed location to restore your choice.</p>
+            <p>Contents matching uses the entire query as one case-insensitive literal phrase. <code>john smith</code> matches that phrase. <code>john OR smith</code> includes the word <code>OR</code>, and quote characters are literal too. Use the full search window with Unified or Boolean mode for operators and quoted-phrase syntax, or Unified fields such as <code>type:email</code>.</p>
+            <p>Contents uses the index where available. The status shows indexed results and any live fallback. Image OCR can add text from images, scanned PDF pages and embedded document images. Indexed MSG/PST/OST messages appear when the folder index includes document extraction. MSG/PST/OST attachment OCR is not supported.</p>
 
             <h2>Choose a Scope</h2>
             <p>The scope dropdown controls where Quick Search looks. Use indexed scopes for the fastest daily-driver searches.</p>
@@ -94,7 +96,7 @@
                     <tbody>
                         <tr>
                             <td><strong>Selected folder</strong></td>
-                            <td>The folder shown in the Quick Search folder field. Use the folder button to change it before searching.</td>
+                            <td>Use the folder button beside the scope to see or edit the current path. Choose <strong>Browse</strong> to pick a folder.</td>
                         </tr>
                         <tr>
                             <td><strong>Selected indexed locations</strong></td>
@@ -117,15 +119,15 @@
             <p>Enable drive indexing in <strong>File &gt; Settings &gt; Indexing &gt; Drive file-name index</strong>. Covered folder scopes also use these names. Every search word must match the entry name or its folders, and at least one must match the entry's own name; a term containing <code>\</code> must match the full path. See <a href="indexing.html#drive-name-index">Drive File-Name Index</a>.</p>
 
             <h2 id="full-search-handoff">Open Full Search Without Changing Intent</h2>
-            <p>Choose <strong>Open full search</strong> to carry the current query, folder or indexed-location scope, content choice, and selected result into the main window. Main search retains Quick Search matching: every space-separated literal word must match the filename/path, while content must contain the complete literal phrase. Words such as <code>AND</code> and <code>OR</code>, quotes, and regular-expression characters are literal text in this profile.</p>
+            <p>Choose <strong>Open full search</strong> to carry the current query, folder or indexed-location scope, <strong>Search in</strong> choices, and selected result into the main window. Main search retains Quick Search matching. Every space-separated literal word must match the name or path for a name match. Contents must include the complete literal phrase. Words such as <code>AND</code> and <code>OR</code>, quotes, and regular-expression characters are literal text in this profile.</p>
             <p>Full search can return more matches than Quick Search's bounded metadata stage. The Quick matching profile accepts at most 8,192 characters and 256 distinct name/path terms; longer input is rejected explicitly.</p>
             <p>The main window explains the retained profile and offers <strong>Use standard matching</strong> to return to its ordinary query mode. Saved searches and workspaces preserve the scope, selected roots, and profile. Database records, archive members, and message identities remain attached to their source results when available.</p>
             <p>Entire-machine metadata stays in Quick Search because main search has no equivalent scope; select a folder or indexed locations before handing off. The action is unavailable while a main-window search or replacement is busy. Opening full search closes an idle replacement panel without applying any changes.</p>
 
             <h2 id="ranking-and-keyboard">Ranking and Keyboard Selection</h2>
             <p>Results are ranked as candidates arrive. Exact filenames and exact names without their extension rank ahead of weaker prefix or folder-word matches, even when the exact file is deeper in a folder tree or arrives later. Within the same ranking tier, complete name components separated by punctuation, spaces or case transitions receive a bounded preference over substrings inside longer words. Exact-name and phrase-prefix priorities and literal matching rules stay the same. Name relevance takes priority over different content/index score scales; equal candidates use a deterministic path order.</p>
-            <p>Until you choose a result, the selection follows the current best match. Navigate results with the keyboard, click a result, or choose <strong>Preview</strong> to keep that selection while later matches arrive. Changing the query, content choice or search scope starts a new search, clears the prior selection and preview, and prevents actions on stale result rows.</p>
-            <p>Quick Search displays at most <strong>80 results</strong> from bounded candidate discovery. The content-enabled search stage collects at most <strong>80 result identities</strong> or <strong>500 unique hits</strong>; it can return indexed filename hits as well as content hits. Separate messages in one mail store count as separate result identities. Filename discovery finishes independently and can still place a later exact-name match near the top. Live metadata scanning keeps its existing time budget: <strong>500 ms</strong> for folder/indexed scopes and <strong>1,500 ms</strong> for entire-machine metadata. Reached discovery, display or content-stage limits mean partial coverage, reported as a limited search. An exact match can rank first only if it was discovered within these bounds. Use <strong>Open full search</strong> for broader supported-scope coverage.</p>
+            <p>Until you choose a result, the selection follows the current best match. Navigate results with the keyboard, click a result, or choose <strong>Preview</strong> to keep that selection while later matches arrive. Changing the query, <strong>Search in</strong> choices or scope starts a new search and clears the previous selection and preview.</p>
+            <p>Quick Search displays at most <strong>80 results</strong>. A content search collects up to <strong>80 result identities</strong> or <strong>500 unique hits</strong>. Separate messages in one mail store count as separate results. When enabled, name searches run independently and can place a later exact-name match near the top. Live name searches allow <strong>500 ms</strong> for folder or indexed scopes and <strong>1,500 ms</strong> for entire-machine metadata. A limited search means that some results may be missing. Use <strong>Open full search</strong> for broader coverage.</p>
             <p>Ranking preserves the literal matching rules above. It adds no automatic acronym expansion, typo correction or usage-history learning. The status and its tooltip retain indexed/live route details, including zero-result fallback notices. OCR content hits include an image, PDF page, or embedded-member region label when available.</p>
 
             <h2>Use the Results</h2>
@@ -136,12 +138,12 @@
                 <li><kbd>Ctrl</kbd>+<kbd>R</kbd> reveals the selected result in Explorer.</li>
                 <li><kbd>Ctrl</kbd>+<kbd>C</kbd> retains normal text copying in text fields; from the results list it copies the selected result path. Preview controls retain their own local copy actions.</li>
                 <li><kbd>Ctrl</kbd>+<kbd>P</kbd> pins the selected result.</li>
-                <li><kbd>F4</kbd> or <kbd>Ctrl</kbd>+<kbd>I</kbd> loads an inline preview.</li>
+                <li><kbd>F4</kbd> shows or hides the preview pane. The footer shows your configured shortcut.</li>
             </ul>
             <p>These quick-window action shortcuts can be changed or disabled in <strong>File &gt; Settings &gt; Quick Search</strong>.</p>
 
             <h2>Actions</h2>
-            <p>Each result row has buttons for common actions:</p>
+            <p>Hover over a result or use <kbd>Tab</kbd> to reach its action buttons.</p>
             <ul class="plain-list">
                 <li><strong>Open</strong> opens the exact source location when available, otherwise opens the file in its default app, then closes Quick Search.</li>
                 <li><strong>OCR preview</strong> opens a dedicated highlighted preview for image, scanned-PDF-page, and embedded-image OCR hits, then closes Quick Search.</li>
@@ -154,11 +156,12 @@
             <p>For individual PST/OST messages, <strong>Open</strong> creates a text-only EML copy in the registered mail application. Inline preview shows the selected message; Copy path and Reveal refer to its store. Store messages cannot be pinned or dragged as physical files. See <a href="mail.html#results">Mail Results and Preview</a>.</p>
 
             <h2>Pinned Results and Preview</h2>
+            <p>Drag the divider between the results and preview to resize the panes, or focus it and use the left and right arrow keys. Double-click the divider to restore the default split. Hiding and showing the preview keeps your split.</p>
             <p>An inline database preview adjusts the quick window's minimum height to the visible scope and database controls so records remain readable. Find reserves additional room; closing Find returns to the current database minimum. Closing the preview restores the normal minimum height of 420 and the prior window height if it grew automatically. Manual resizes are preserved.</p>
             <p>Indexed SQLite and CSharpDB content hits retain table, row, and column locations. Literal content matching applies within one cell, rather than across columns in a record. File preview uses the same read-only table grid as the main window, including table selection, row paging, Go to row, and Expand. Loading status shows snapshot preparation; <strong>Stop loading</strong> cancels preparation or page navigation. Another hit in the same unchanged database can reuse the visible preview session. Refresh existing content indexes to add database contents. See <a href="results.html#databases">Database Search and Preview</a>.</p>
             <p>When the search box is empty, Quick Search shows pinned results. Pin frequently used files if you want them available before typing a query.</p>
-            <p>Press <kbd>F4</kbd> or <kbd>Ctrl</kbd>+<kbd>I</kbd> to load the selected result's preview. <strong>File preview</strong> shows images (including WebP, animated GIF, and multipage TIFF), whole PDF pages, spreadsheet grids, ZIP members, complete selected messages, EPUB chapters, OpenDocument and RTF content, formatted Markdown, highlighted source code, or an available installed Windows preview handler. It works for filename-only results and follows your selection while the preview is open. Choose <strong>Expand</strong> for a larger FileSearch preview window that retains the selected location. PowerToys is not required.</p>
-            <p>The <strong>Matches</strong> tab preserves matching lines and nearby context, selected-message previews, and OCR-region highlights. Use the OCR preview action to open the dedicated highlighted region view. See <a href="results.html">Results and Preview</a> for supported formats, limits, and fallback behavior.</p>
+            <p>Quick Search opens with <strong>File preview</strong> beside the results. The preview follows your selection, including filename-only results. It shows images (including WebP, animated GIF, and multipage TIFF), whole PDF pages, spreadsheet grids, ZIP members, complete selected messages, EPUB chapters, OpenDocument and RTF content, formatted Markdown, highlighted source code, or an available installed Windows preview handler. Choose <strong>Expand</strong> for a larger FileSearch preview window that retains the selected location. PowerToys is not required.</p>
+            <p>Choose <strong>Matches</strong> to see highlighted excerpts and their locations. Select a match or use the down arrow beside the count to advance through the matches. Switch to <strong>File preview</strong> to see the selected location in supported files. Choose <strong>Show context</strong> for selectable text around matches, selected-message previews and OCR-region highlights. The OCR preview action opens the dedicated highlighted region view. See <a href="results.html">Results and Preview</a> for supported formats, limits, and fallback behavior.</p>
 
             <h3 id="preview-find">Find in the Loaded Preview</h3>
             <p>In <strong>File preview</strong>, choose <strong>Find</strong> or press <kbd>Ctrl</kbd>+<kbd>F</kbd> with the preview focused to highlight text in the loaded source/text, formatted HTML view, or embedded text on the displayed PDF page. Enter the complete literal phrase and optionally enable <strong>Match case</strong>. Words are not split into operators: spaces, quotes, <code>AND</code>, <code>OR</code>, and regex characters are literal. This preview Find is separate from the Quick Search query and works the same way in the main and expanded preview windows.</p>

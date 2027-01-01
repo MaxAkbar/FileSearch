@@ -157,6 +157,54 @@ public sealed class QuickSearchRankingViewModelTests : IDisposable
     }
 
     [Fact]
+    public void OnlyTheCurrentAutomaticSelectionLoadsAndExplicitSelectionIsImmediate()
+    {
+        var old = FileAt("old.txt");
+        var current = FileAt("current.txt");
+        var volume = new ControlledVolumeIndex(request => Task.FromResult(Matches(request.Text == "old" ? old : current)));
+        WithQuick(new FixedSearcher(), volume, (pump, quick, _) =>
+        {
+            quick.SearchText = "old";
+            Assert.True(quick.IsSearching);
+            pump.PumpUntil(() => quick.SelectedResult?.FullPath == old, Timeout);
+            Assert.Null(quick.DocumentResult);
+            quick.SearchText = "current";
+            Assert.Null(quick.SelectedResult);
+            pump.PumpUntil(() => quick.DocumentResult is not null, Timeout);
+            Assert.Equal(current, quick.DocumentResult?.FullPath);
+            quick.SearchText = "old";
+            pump.PumpUntil(() => quick.SelectedResult?.FullPath == old, Timeout);
+            quick.MarkSelectionExplicit();
+            Assert.Same(quick.SelectedResult, quick.DocumentResult);
+            quick.Dismiss();
+            Assert.Null(quick.DocumentResult);
+        });
+    }
+
+    [Fact]
+    public void LiveNameScanSkipsExcludedTreesAndBatchesResultNotifications()
+    {
+        FileAt(".git/needle.txt");
+        FileAt("node_modules/needle.txt");
+        FileAt("bin/needle.txt");
+        var expected = Enumerable.Range(0, 40).Select(i => FileAt($"docs/needle-{i:00}.txt")).ToArray();
+        WithQuick(new FixedSearcher(), null, (pump, quick, _) =>
+        {
+            quick.IncludeContentMatches = false;
+            int countUpdates = 0;
+            quick.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(quick.ResultCountText)) countUpdates++;
+            };
+            quick.SearchText = "needle";
+            pump.PumpUntil(() => !quick.IsSearching, Timeout);
+            Assert.Equal(expected, quick.Results.Select(row => row.FullPath));
+            Assert.All(quick.Results, row => Assert.Single(row.Hits));
+            Assert.InRange(countUpdates, 1, expected.Length - 1);
+        });
+    }
+
+    [Fact]
     public void OverlappingLiveRootsRetainEightyDistinctRankedFiles()
     {
         string nested = Path.Combine(_root, "Nested");

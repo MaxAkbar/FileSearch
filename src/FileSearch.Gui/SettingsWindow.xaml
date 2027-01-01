@@ -260,9 +260,8 @@
                         <HeaderedContentControl Header="Remember last scope" Tag="Open Quick Search with the last scope you used there.">
                             <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding QuickSearchRememberLastScope}" AutomationProperties.Name="Remember last scope"/>
                         </HeaderedContentControl>
-                        <HeaderedContentControl Header="Include indexed content" Tag="{Binding QuickSearchContentSummary}">
-                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding QuickSearchIncludeContent}" AutomationProperties.Name="Include indexed content"/>
-                        </HeaderedContentControl>
+                        <HeaderedContentControl Header="Search in" Tag="Choose one or more. Quick Search remembers changes you make here or in the quick window."
+                                                Content="{Binding QuickSearchTargets}" ContentTemplate="{StaticResource QuickSearchTargetChoices}"/>
                         <DockPanel Margin="0,14,0,6">
                             <Button DockPanel.Dock="Right" Command="{Binding RefreshQuickIndexedLocationsCommand}" Content="Refresh" Style="{StaticResource Action}"/>
                             <TextBlock Text="Selected indexed locations" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" Margin="0"/>

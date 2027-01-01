@@ -674,7 +674,11 @@ internal static class DatabaseFindSmoke
         var grid = Control<DataGrid>(database, "DatabaseRecordsGrid");
         var client = (FrameworkElement)window.FindName("QuickSearchLayout");
         var bounds = border.TransformToAncestor(client).TransformBounds(new Rect(border.RenderSize));
-        bool fits = border.IsVisible && border.ActualHeight >= (database.IsFindVisible ? 339 : 299) && border.ActualHeight <= 421 &&
+        var results = (FrameworkElement)window.FindName("ResultsList");
+        var splitter = (GridSplitter)window.FindName("QuickPreviewSplitter");
+        bool fits = border.IsVisible && border.ActualHeight >= (database.IsFindVisible ? 339 : 299) &&
+            Math.Abs(border.ActualHeight - results.ActualHeight) <= 1 && splitter.IsVisible &&
+            Math.Abs(bounds.Left - results.ActualWidth - splitter.ActualWidth) <= 1 &&
             bounds.Left >= -1 && bounds.Top >= -1 && bounds.Right <= client.ActualWidth + 1 && bounds.Bottom <= client.ActualHeight + 1;
         bool usable = grid.IsVisible && grid.ActualHeight > 45 && grid.ActualWidth > 100;
         if (!fits || !usable)
@@ -698,7 +702,7 @@ internal static class DatabaseFindSmoke
         {
             window.ActualWidth, window.ActualHeight, window.MinWidth, window.MinHeight,
             heightState = QuickHeightState(window),
-            previewHeight = border.Height, previewActualHeight = border.ActualHeight,
+            previewWidth = border.ActualWidth, previewActualHeight = border.ActualHeight,
             database.IsFindVisible, gridHeight = grid.ActualHeight, gridWidth = grid.ActualWidth,
             clientWidth = client.ActualWidth, clientHeight = client.ActualHeight, headerHeight = header.ActualHeight,
             previewClientBounds = Bounds(border, client), previewWindowBounds = Bounds(border, window),

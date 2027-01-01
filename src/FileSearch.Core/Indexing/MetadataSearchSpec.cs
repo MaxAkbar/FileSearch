@@ -16,6 +16,8 @@ internal sealed record MetadataSearchSpec(
     public static bool TryCreate(SearchRequest request, out MetadataSearchSpec spec)
     {
         spec = null!;
+        if (request.SearchTarget == SearchTarget.Content && !request.IncludeFileMetadataMatches)
+            return false;
 
         var expression = request.Expression;
         if (expression is UnifiedQuery unified)

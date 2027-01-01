@@ -147,6 +147,10 @@ public sealed partial class FileResultViewModel : ObservableObject
 
     public int ExtraHitCount => Math.Max(0, DisplayHits.Count - CollapsedHitLimit);
 
+    public Hit? QuickExcerpt { get; private set; }
+    public string QuickNameFilter { get; init; } = string.Empty;
+    internal double QuickNameScore { get; init; }
+
     // Keep the shorter list excerpts independent of Quick Search and export.
     public IEnumerable<Hit> CardHits => DisplayHits.Where(hit => hit.Kind != HitKind.Metadata).Take(2);
     public IEnumerable<Hit> SelectedCardHits => DisplayHits.Where(hit => hit.Kind != HitKind.Metadata).Take(IsExpanded ? int.MaxValue : 4);
@@ -384,6 +388,11 @@ public sealed partial class FileResultViewModel : ObservableObject
         foreach (var hit in hits)
         {
             _hits.Add(hit);
+            if (QuickExcerpt is null && hit.Kind == HitKind.Content)
+            {
+                QuickExcerpt = hit;
+                OnPropertyChanged(nameof(QuickExcerpt));
+            }
             if (hit.Score > bestScore)
                 bestScore = hit.Score;
             if (hit.SizeBytes is { } size)

@@ -24,4 +24,8 @@ public sealed record SearchRequest(
     QueryMode? Mode = null,
     SearchTarget SearchTarget = SearchTarget.Content,
     SemanticSearchOptions? SemanticOptions = null,
-    bool MatchFilePaths = false);
+    bool MatchFilePaths = false)
+{
+    /// <summary>Allow a content search to also return files matched only by name or path.</summary>
+    public bool IncludeFileMetadataMatches { get; init; } = true;
+}

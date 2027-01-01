@@ -13,6 +13,54 @@ namespace FileSearch.Gui.Tests;
 public sealed class QuickSearchViewModelTests
 {
     [Fact]
+    public void QuickMatchesFollowTheSelectedFileAsContentArrives()
+    {
+        RunWithPump((pump, vm, settings) =>
+        {
+            vm.PrepareForShow();
+            Assert.True(vm.IsPreviewVisible);
+            var file = new FileResultViewModel(@"C:\Projects\notes.txt", new FakeFileLauncher());
+            file.AddHit(new Hit(file.FullPath, 0, "Filename/path match", [], HitKind.Metadata));
+            vm.Results.Add(file);
+            vm.SelectedResult = file;
+            Assert.Equal("notes.txt", Assert.Single(vm.Matches).DisplayHit.LineContent);
+            Assert.False(vm.NextMatchCommand.CanExecute(null));
+
+            var first = new Hit(file.FullPath, 7, "notes here", [new(0, 5)]);
+            file.AddHit(first);
+            Assert.Same(first, file.QuickExcerpt);
+            Assert.True(vm.NextMatchCommand.CanExecute(null));
+            vm.NextMatchCommand.Execute(null);
+            file.AddHit(new Hit(file.FullPath, 12, "more notes", [new(5, 5)]));
+            Assert.Same(first, vm.PreferredHit);
+            Assert.Equal("2 of 3", vm.MatchPosition);
+            Assert.Equal("Line 7", vm.CurrentMatch?.Location);
+
+            vm.SelectedResult = null;
+            file.AddHit(new Hit(file.FullPath, 14, "last notes", []));
+            Assert.Empty(vm.Matches);
+            Assert.Null(vm.PreferredHit);
+            Assert.False(vm.NextMatchCommand.CanExecute(null));
+        });
+    }
+
+    [Fact]
+    public void QuickPreviewStaysHiddenAcrossQueryChangesUntilReopened()
+    {
+        RunWithPump((pump, vm, settings) =>
+        {
+            vm.PrepareForShow();
+            vm.TogglePreviewCommand.Execute(null);
+            vm.SearchText = "needle";
+            Assert.False(vm.IsPreviewVisible);
+            vm.Dismiss();
+            vm.PrepareForShow();
+            Assert.True(vm.IsPreviewVisible);
+            Assert.False(vm.IsContextVisible);
+        });
+    }
+
+    [Fact]
     public void AnObsoletePreviewFailureCannotReplaceTheCurrentSelection()
     {
         var root = CreateTempDirectory();
@@ -188,6 +236,49 @@ public sealed class QuickSearchViewModelTests
     }
 
     [Fact]
+    public void ChangingTargetsRestartsTheQueryAndSkipsUnselectedNameSources()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            string file = Path.Combine(root, "needle.txt");
+            string folder = Directory.CreateDirectory(Path.Combine(root, "needle")).FullName;
+            string content = Path.Combine(root, "notes.txt");
+            var volume = new FakeVolumeNameIndex { Matches = [new(file, false, 2), new(folder, true, 1)] };
+            var searcher = new ContentHitSearcher(new Hit(content, 1, "needle", []));
+            RunWithPump((pump, quick, settings) =>
+            {
+                settings.Current.QuickSearchFolderPath = root;
+                quick.PrepareForShow();
+                quick.SelectedScope = quick.ScopeOptions.Single(option => option.Value == QuickSearchScopeKind.CurrentFolder);
+                var targets = quick.QuickSearchTargets;
+                targets.FileNames = targets.FolderNames = false;
+                quick.SearchText = "needle";
+                pump.PumpUntil(() => !quick.IsSearching && quick.Results.Count == 1, TimeSpan.FromSeconds(5));
+                Assert.Equal(content, quick.SelectedResult?.FullPath);
+                Assert.Empty(volume.Requests);
+
+                targets.FileNames = true;
+                Assert.Empty(quick.Results);
+                Assert.Null(quick.SelectedResult);
+                targets.Contents = false;
+                pump.PumpUntil(() => !quick.IsSearching && quick.Results.Count == 1, TimeSpan.FromSeconds(5));
+                Assert.Equal(file, quick.SelectedResult?.FullPath);
+                Assert.True(volume.Requests.Last().IncludeFiles);
+                Assert.False(volume.Requests.Last().IncludeFolders);
+
+                targets.FolderNames = true;
+                targets.FileNames = false;
+                pump.PumpUntil(() => !quick.IsSearching && quick.Results.Count == 1, TimeSpan.FromSeconds(5));
+                Assert.Equal(folder, quick.SelectedResult?.FullPath);
+                Assert.False(volume.Requests.Last().IncludeFiles);
+                Assert.True(volume.Requests.Last().IncludeFolders);
+            }, searcher, volumeIndex: volume);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void ContentToggleCanReturnIndexedContentMatches()
     {
         var root = CreateTempDirectory();
@@ -339,6 +430,9 @@ public sealed class QuickSearchViewModelTests
         RunWithPump((pump, vm, settings) =>
         {
             settings.Current.QuickSearchShortcuts.PreviewSelectedResult = AppShortcutGesture.CtrlI;
+            settings.Current.QuickSearchShortcuts.RevealSelectedResult = AppShortcutGesture.Disabled;
+            Assert.Equal("Ctrl+I preview", vm.PreviewShortcutHint);
+            Assert.Equal("Enter opens · Ctrl+C copies the path", vm.ShortcutHint);
 
             Assert.Equal(
                 AppShortcutGesture.CtrlI,

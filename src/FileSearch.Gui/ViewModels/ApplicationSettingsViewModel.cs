@@ -39,7 +39,6 @@ public sealed partial class ApplicationSettingsViewModel : ObservableObject
     private QuickSearchHotkeyOption _quickSearchHotkey;
     private QuickSearchScopeOption _quickSearchDefaultScope;
     private bool _quickSearchRememberLastScope;
-    private bool _quickSearchIncludeContent;
     private bool _keepIndexUpdatedAfterClose;
     private bool _startBackgroundIndexerAtSignIn;
     private bool _pauseIndexingOnBattery;
@@ -89,7 +88,7 @@ public sealed partial class ApplicationSettingsViewModel : ObservableObject
         _quickSearchDefaultScope = QuickSearchScopeOptions.First(option =>
             option.Value == NormalizeQuickSearchScope(_settingsService.Current.QuickSearchDefaultScope));
         _quickSearchRememberLastScope = _settingsService.Current.QuickSearchRememberLastScope;
-        _quickSearchIncludeContent = _settingsService.Current.QuickSearchIncludeContent;
+        QuickSearchTargets = new QuickSearchTargetsViewModel(settingsService);
         _keepIndexUpdatedAfterClose = _settingsService.Current.KeepIndexUpdatedAfterClose;
         _startBackgroundIndexerAtSignIn = _settingsService.Current.StartBackgroundIndexerAtSignIn;
         _pauseIndexingOnBattery = _settingsService.Current.PauseIndexingOnBattery;
@@ -172,7 +171,7 @@ public sealed partial class ApplicationSettingsViewModel : ObservableObject
         new(AppShortcutGesture.CtrlShiftBackspace, "Ctrl+Shift+Backspace"),
     ];
 
-    public IReadOnlyList<AppShortcutOption> QuickSearchShortcutOptions { get; } =
+    public static IReadOnlyList<AppShortcutOption> QuickSearchShortcutOptions { get; } =
     [
         new(AppShortcutGesture.Disabled, "Disabled"),
         new(AppShortcutGesture.Escape, "Esc"),
@@ -381,25 +380,7 @@ public sealed partial class ApplicationSettingsViewModel : ObservableObject
             ? "Quick Search reopens with the last scope you used"
             : $"Quick Search starts in {QuickSearchDefaultScope.DisplayName}";
 
-    public bool QuickSearchIncludeContent
-    {
-        get => _quickSearchIncludeContent;
-        set
-        {
-            if (!SetProperty(ref _quickSearchIncludeContent, value))
-                return;
-
-            OnPropertyChanged(nameof(QuickSearchContentSummary));
-
-            if (_isInitialized)
-                SaveSettings(updateStartupRegistration: false);
-        }
-    }
-
-    public string QuickSearchContentSummary =>
-        QuickSearchIncludeContent
-            ? "Quick Search includes indexed content matches after filename and path matches"
-            : "Quick Search only searches file names and paths";
+    public QuickSearchTargetsViewModel QuickSearchTargets { get; }
 
     public bool HasQuickIndexedLocations => QuickIndexedLocationSelections.Count > 0;
 
@@ -707,6 +688,7 @@ public sealed partial class ApplicationSettingsViewModel : ObservableObject
     [RelayCommand]
     private void RefreshQuickIndexedLocations()
     {
+        QuickSearchTargets.Refresh();
         RefreshQuickIndexedLocationSelectionsCore();
         _status.Text = HasQuickIndexedLocations
             ? $"Loaded {QuickIndexedLocationSelections.Count:n0} indexed locations for Quick Search."
@@ -811,7 +793,6 @@ public sealed partial class ApplicationSettingsViewModel : ObservableObject
             settings.QuickSearchHotkey = QuickSearchHotkey.Value;
             settings.QuickSearchDefaultScope = QuickSearchDefaultScope.Value;
             settings.QuickSearchRememberLastScope = QuickSearchRememberLastScope;
-            settings.QuickSearchIncludeContent = QuickSearchIncludeContent;
             if (_quickLocationSelectionsDirty)
             {
                 // This settings view can outlive changes made by the shared main/Quick
@@ -1005,7 +986,7 @@ public sealed partial class ApplicationSettingsViewModel : ObservableObject
                 AddQuickSearchShortcutBinding(QuickSearchShortcutAction.RevealSelectedResult, "Reveal selected result", "Show the selected result in Explorer and close Quick Search.", settings.RevealSelectedResult);
                 AddQuickSearchShortcutBinding(QuickSearchShortcutAction.CopySelectedResultPath, "Copy selected path", "Copy the selected result path and close Quick Search.", settings.CopySelectedResultPath);
                 AddQuickSearchShortcutBinding(QuickSearchShortcutAction.PinSelectedResult, "Pin selected result", "Pin or unpin the selected result.", settings.PinSelectedResult);
-                AddQuickSearchShortcutBinding(QuickSearchShortcutAction.PreviewSelectedResult, "Preview selected result", "Load or refresh the inline preview.", settings.PreviewSelectedResult);
+                AddQuickSearchShortcutBinding(QuickSearchShortcutAction.PreviewSelectedResult, "Toggle preview", "Show or hide the Quick Search preview pane.", settings.PreviewSelectedResult);
                 return;
             }
 

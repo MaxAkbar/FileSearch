@@ -15,6 +15,18 @@ public sealed class QuickSearchNameQueryTests
     }
 
     [Fact]
+    public void SingleNameTargetRequiresAWordInTheEntryItself()
+    {
+        var query = new QuickSearchNameQuery("john smith") { RequireNameTerm = true };
+        Assert.True(query.IsMatch(@"C:\John\SMITH-budget.txt"));
+        Assert.False(query.IsMatch(@"C:\John\Smith\budget.txt"));
+        Assert.False(query.IsMatch(@"C:\Dave\Smith.txt"));
+        var path = new QuickSearchNameQuery(@"john\smith") { RequireNameTerm = true };
+        Assert.True(path.IsMatch(@"C:\John\Smith.txt"));
+        Assert.False(path.IsMatch(@"C:\John\Smith\budget.txt"));
+    }
+
+    [Fact]
     public void ExplicitMatchCaseAppliesToEveryTermAndKeepsCaseDistinctTerms()
     {
         var query = new QuickSearchNameQuery("john SMITH", caseSensitive: true);

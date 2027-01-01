@@ -15,6 +15,84 @@ public sealed class QuickSearchScopeHandoffTests : IDisposable
     public QuickSearchScopeHandoffTests() => Directory.CreateDirectory(_root);
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public void SelectedTargetsControlQuickResultsAndFullSearchRequests(bool contents, bool files, bool folders)
+    {
+        string root = Folder("scope");
+        string directory = Directory.CreateDirectory(Path.Combine(root, "needle-folder")).FullName;
+        string named = Path.Combine(root, "needle.txt");
+        string body = Path.Combine(root, "notes.txt");
+        string nested = Path.Combine(directory, "unrelated.txt");
+        File.WriteAllText(named, "unrelated");
+        File.WriteAllText(body, "needle");
+        File.WriteAllText(nested, "unrelated");
+        // A content provider may also supply a filename-only hit.
+        var provider = new RecordingSearcher(_ => [new Hit(body, 1, "needle", []), new Hit(named, 0, "needle.txt", [], HitKind.Metadata)]);
+        var full = new RecordingSearcher();
+        Run(root, (pump, main, quick, settings, _) =>
+        {
+            var choices = quick.QuickSearchTargets;
+            choices.Contents = contents;
+            choices.FileNames = files;
+            choices.FolderNames = folders;
+            quick.PrepareForShow();
+            quick.SearchText = "needle";
+            pump.PumpUntil(() => !quick.IsSearching && quick.Results.Count > 0, TimeSpan.FromSeconds(5));
+            Assert.Equal(contents, quick.Results.Any(file => file.FullPath == body));
+            Assert.Equal(files, quick.Results.Any(file => file.FullPath == named));
+            Assert.Equal(folders, quick.Results.Any(file => file.FullPath == directory && file.IsDirectory));
+            if (contents) Assert.Equal(files ? "needle" : "", quick.Results.Single(file => file.FullPath == body).QuickNameFilter);
+            if (!folders || !files) Assert.DoesNotContain(quick.Results, file => file.FullPath == nested);
+            Assert.Equal(contents ? 1 : 0, provider.Requests.Count);
+            if (contents) Assert.Equal(files && folders, provider.Requests.Single().IncludeFileMetadataMatches);
+
+            var handoff = quick.OpenFullSearchCommand.ExecuteAsync(null);
+            pump.PumpUntil(() => handoff.IsCompleted, TimeSpan.FromSeconds(5));
+            handoff.GetAwaiter().GetResult();
+            var expected = new List<SearchTarget>();
+            if (contents) expected.Add(SearchTarget.Content);
+            if (files) expected.Add(SearchTarget.FileNames);
+            if (folders) expected.Add(SearchTarget.FolderNames);
+            Assert.Equal(expected, main.CurrentSearchTargets);
+            Assert.Equal(contents, main.QueryMeaningText.Contains("whole phrase"));
+            Assert.Equal(files || folders, main.QueryMeaningText.Contains("every word"));
+            Assert.Equal(expected, full.Requests.Select(request => request.SearchTarget));
+            if (contents) Assert.Equal(files && folders, full.Requests.First().IncludeFileMetadataMatches);
+        }, quickSearcher: provider, mainSearcher: full);
+    }
+
+    [Fact]
+    public void MachineScopeTemporarilyUsesNamesAndKeepsContentsOnlyPreference()
+    {
+        Run(Folder("scope"), (pump, main, quick, settings, _) =>
+        {
+            var targets = quick.QuickSearchTargets;
+            targets.FileNames = targets.FolderNames = false;
+            targets.Contents = false;
+            Assert.Equal([SearchTarget.Content], targets.Selected);
+            quick.SelectedScope = Option(quick, QuickSearchScopeKind.EntireMachineMetadata);
+            Assert.False(targets.CanChangeContents);
+            Assert.False(targets.Contents);
+            Assert.Equal([SearchTarget.FileNames, SearchTarget.FolderNames], targets.Selected);
+            quick.SelectedScope = Option(quick, QuickSearchScopeKind.CurrentFolder);
+            Assert.Equal([SearchTarget.Content], targets.Selected);
+            var preferences = new ApplicationSettingsViewModel(settings, new StatusBarViewModel());
+            targets.FolderNames = true;
+            targets.Contents = false;
+            preferences.SaveSettings();
+            quick.PrepareForShow();
+            Assert.Equal([SearchTarget.FolderNames], targets.Selected);
+            Assert.False(targets.CanChangeFolderNames);
+        });
+    }
+
     [Fact]
     public void EmptySelectedScopeDoesNotBroadenToOtherRegisteredRoots()
     {

@@ -116,6 +116,8 @@ internal static class SettingsSmoke
                             bool previous = model.QuickSearchRememberLastScope;
                             remember.SetCurrentValue(ToggleButton.IsCheckedProperty, !previous);
                             Require(settings.Current.QuickSearchRememberLastScope != previous, "Quick Search toggle did not save.");
+                            Require(controls.OfType<CheckBox>().Count(c => c.DataContext is QuickSearchTargetsViewModel) == 3,
+                                "Quick Search target choices are missing.");
                             Require(controls.OfType<ComboBox>().Count() == model.QuickSearchShortcutBindings.Count + 2,
                                 "Quick shortcuts are missing.");
                             Require(controls.OfType<CheckBox>().Count(c => c.DataContext is QuickIndexedLocationSelection) == 2,

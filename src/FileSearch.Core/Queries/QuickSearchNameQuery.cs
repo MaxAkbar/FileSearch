@@ -11,6 +11,9 @@ public sealed class QuickSearchNameQuery : Query
     public const int MaxTerms = 256;
     private readonly TermQuery[] _terms;
 
+    /// <summary>When only one name target is selected, a parent folder alone cannot qualify an entry.</summary>
+    public bool RequireNameTerm { get; init; }
+
     public QuickSearchNameQuery(string input, bool caseSensitive = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(input);
@@ -26,7 +29,20 @@ public sealed class QuickSearchNameQuery : Query
     public override bool IsMatch(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        return _terms.All(term => term.IsMatch(line));
+        foreach (var term in _terms)
+            if (!term.IsMatch(line)) return false;
+        if (!RequireNameTerm) return true;
+
+        var name = LastSegment(line);
+        foreach (var term in _terms)
+        {
+            var word = LastSegment(term.Term);
+            if (!word.IsEmpty && name.Contains(word, term.CaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+
+        static ReadOnlySpan<char> LastSegment(ReadOnlySpan<char> path) => path[(path.LastIndexOfAny('\\', '/') + 1)..];
     }
 
     public override bool TryCollectHighlights(string line, List<MatchSpan> sink)

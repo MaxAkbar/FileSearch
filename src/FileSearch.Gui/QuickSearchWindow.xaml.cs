@@ -37,6 +37,7 @@ public partial class QuickSearchWindow : Window
     private double? _heightBeforePreviewGrowth;
     private double? _automaticPreviewHeight;
     private bool _updatingPreviewLayout;
+    private bool _previewLayoutPending;
     private FileResultViewModel? _previewContextResult;
     private bool _previewContextVisible;
     private readonly ContentControl _inlineDocumentBody;
@@ -61,6 +62,8 @@ public partial class QuickSearchWindow : Window
         QuickSearchLayout.SizeChanged += (_, _) => UpdatePreviewHeight();
         QuickSearchBar.SizeChanged += (_, _) => UpdatePreviewHeight();
         QuickScopeHeader.SizeChanged += (_, _) => UpdatePreviewHeight();
+        QuickFooter.SizeChanged += (_, _) => UpdatePreviewHeight();
+        InlinePreviewBorder.SizeChanged += (_, _) => UpdatePreviewHeight();
         _inlineDocumentBody = QuickFileDocumentPreview.FindName("Body") as ContentControl
             ?? throw new InvalidOperationException("The inline preview body is unavailable.");
         _inlineBodyDescriptor = DependencyPropertyDescriptor.FromProperty(ContentControl.ContentProperty, typeof(ContentControl))
@@ -106,34 +109,42 @@ public partial class QuickSearchWindow : Window
 
     private void UpdatePreviewHeight()
     {
-        if (_updatingPreviewLayout || QuickSearchLayout.ActualHeight <= 0) return;
+        if (QuickSearchLayout.ActualHeight <= 0) return;
+        if (_updatingPreviewLayout)
+        {
+            // Setting the window height can synchronously lay out the grid again.
+            // Recheck once the wrapped toolbars have their final measurements.
+            if (!_previewLayoutPending)
+            {
+                _previewLayoutPending = true;
+                Dispatcher.BeginInvoke(() =>
+                {
+                    _previewLayoutPending = false;
+                    UpdatePreviewHeight();
+                }, DispatcherPriority.Loaded);
+            }
+            return;
+        }
         _updatingPreviewLayout = true;
         try
         {
-            // Reserve the measured header/chooser and enough database chrome for
-            // a full record row. Ordinary document previews keep their compact sizing.
-            double reserved = QuickSearchBar.ActualHeight + QuickSearchBar.Margin.Top + QuickSearchBar.Margin.Bottom +
-                QuickScopeHeader.ActualHeight + QuickScopeHeader.Margin.Top + QuickScopeHeader.Margin.Bottom +
-                InlinePreviewBorder.Margin.Top + InlinePreviewBorder.Margin.Bottom;
             bool databaseVisible = _inlineDatabase is not null && _previewContextVisible && QuickFileDocumentPreview.IsVisible;
-            double databaseMinimum = 0;
             double minimumWindow = _databaseFindVisible ? Math.Max(_normalMinimumHeight, 540) : _normalMinimumHeight;
             if (databaseVisible)
             {
-                databaseMinimum = _databaseFindVisible ? 340 : 300;
-                if (_inlineDatabaseGrid is { ActualHeight: > 0 } grid && InlinePreviewBorder.ActualHeight > 0)
+                double reserved = QuickSearchBar.ActualHeight + QuickScopeHeader.ActualHeight + QuickFooter.ActualHeight;
+                double databaseMinimum = _databaseFindVisible ? 420 : 300;
+                // Wrapped controls can consume the whole pane. Even a zero-height
+                // grid needs room for the column headings and the selected record.
+                if (_inlineDatabaseGrid is { ActualWidth: > 0 } grid && InlinePreviewBorder.ActualHeight > 0)
                 {
                     double databaseChrome = InlinePreviewBorder.ActualHeight - grid.ActualHeight;
                     databaseMinimum = Math.Max(databaseMinimum, databaseChrome + 64);
                 }
-                databaseMinimum = Math.Min(420, Math.Ceiling(databaseMinimum));
                 double windowChrome = Math.Max(0, ActualHeight - QuickSearchLayout.ActualHeight);
                 minimumWindow = Math.Max(minimumWindow, Math.Ceiling(windowChrome + reserved + databaseMinimum));
             }
             ApplyPreviewMinimumHeight(minimumWindow);
-            double available = Math.Max(0, QuickSearchLayout.ActualHeight - reserved);
-            double desired = _databaseFindVisible ? 420 : Math.Clamp(ActualHeight * 0.6, 220, 420);
-            InlinePreviewBorder.Height = Math.Min(Math.Max(desired, databaseMinimum), available);
         }
         finally { _updatingPreviewLayout = false; }
     }
@@ -185,6 +196,7 @@ public partial class QuickSearchWindow : Window
     public void ShowFromHotkey()
     {
         _isShowingFromHotkey = true;
+        QuickPreviewTabs.SelectedIndex = 1;
         if (DataContext is QuickSearchViewModel viewModel)
             viewModel.PrepareForShow();
 
@@ -227,6 +239,58 @@ public partial class QuickSearchWindow : Window
 
     private void OnRequestHide(object? sender, EventArgs e) => DismissAndHide();
 
+    private void OnCloseClick(object sender, RoutedEventArgs e) => DismissAndHide();
+
+    private void OnQuickPreviewSplitterDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        QuickResultsColumn.Width = new GridLength(2, GridUnitType.Star);
+        QuickPreviewColumn.Width = new GridLength(3, GridUnitType.Star);
+        e.Handled = true;
+    }
+
+    private void OnMoveHandleMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed) return;
+        e.Handled = true;
+        DragMove();
+    }
+
+    private void OnFolderOpened(object sender, EventArgs e)
+    {
+        QuickFolderBox.Focus();
+        QuickFolderBox.SelectAll();
+    }
+
+    private void OnQuickTargetsOpened(object sender, EventArgs e) =>
+        QuickTargetsPopup.Child.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+
+    private void OnTargetsKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Escape or Key.Enter)) return;
+        QuickTargetsButton.IsChecked = false;
+        SearchBox.Focus();
+        e.Handled = true;
+    }
+
+    private void OnFolderKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape && (e.Key != Key.Enter || !QuickFolderBox.IsKeyboardFocused)) return;
+        QuickFolderButton.IsChecked = false;
+        SearchBox.Focus();
+        e.Handled = true;
+    }
+
+    private void OnMatchSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (QuickMatchList.SelectedItem is { } match)
+            QuickMatchList.ScrollIntoView(match);
+    }
+
+    private void OnPreviewInteraction(object sender, InputEventArgs e)
+    {
+        if (DataContext is QuickSearchViewModel model) model.MarkSelectionExplicit();
+    }
+
     private void OnWindowPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         e.Handled = TryHandleQuickKey(e.OriginalSource, NormalizeKey(e), Keyboard.Modifiers);
@@ -244,6 +308,8 @@ public partial class QuickSearchWindow : Window
         if (key == Key.Escape && modifiers == ModifierKeys.None)
         {
             if (QuickLocationScope.IsDropDownOpen) { QuickLocationScope.IsDropDownOpen = false; return true; }
+            if (QuickTargetsButton.IsChecked == true) { QuickTargetsButton.IsChecked = false; QuickTargetsButton.Focus(); return true; }
+            if (QuickFolderButton.IsChecked == true) { QuickFolderButton.IsChecked = false; QuickFolderButton.Focus(); return true; }
             if (QuickLocationSelectionButton.IsChecked == true) { QuickLocationSelectionButton.IsChecked = false; QuickLocationSelectionButton.Focus(); return true; }
         }
 
@@ -341,7 +407,11 @@ public partial class QuickSearchWindow : Window
             DismissAndHide();
     }
 
-    private void OnExternalDialogOpened(object? sender, EventArgs e) => _externalDialogDepth++;
+    private void OnExternalDialogOpened(object? sender, EventArgs e)
+    {
+        _externalDialogDepth++;
+        QuickFolderButton.IsChecked = false;
+    }
 
     private void OnExternalDialogClosed(object? sender, EventArgs e)
     {
@@ -363,6 +433,7 @@ public partial class QuickSearchWindow : Window
 
     private void DismissAndHide()
     {
+        QuickTargetsButton.IsChecked = QuickFolderButton.IsChecked = QuickLocationSelectionButton.IsChecked = false;
         SetDatabaseFindLayout(false);
         if (DataContext is QuickSearchViewModel viewModel)
             viewModel.Dismiss();
@@ -411,7 +482,7 @@ public partial class QuickSearchWindow : Window
                 return ExecuteCommand(viewModel.PinResultCommand);
 
             case QuickSearchShortcutAction.PreviewSelectedResult:
-                return ExecuteCommand(viewModel.PreviewResultCommand);
+                return ExecuteCommand(viewModel.TogglePreviewCommand);
 
             default:
                 return false;
@@ -436,11 +507,11 @@ public partial class QuickSearchWindow : Window
             return true;
         }
 
-        if (gesture == AppShortcutGesture.Enter && IsWithinInteractiveControl(source))
+        if (gesture == AppShortcutGesture.Enter && (IsWithinInteractiveControl(source) || IsWithin(source, QuickPreviewTabs)))
             return true;
 
         return action == QuickSearchShortcutAction.CopySelectedResultPath && gesture == AppShortcutGesture.CtrlC &&
-            FindAncestor<TextBoxBase>(source) is not null;
+            (FindAncestor<TextBoxBase>(source) is not null || IsWithin(source, QuickFileDocumentPreview));
     }
 
     private static bool MatchesShortcut(AppShortcutGesture gesture, Key key, ModifierKeys modifiers)
@@ -524,11 +595,11 @@ public partial class QuickSearchWindow : Window
         var dpi = GetMonitorDpiScale(monitor);
         var width = ActualWidth > 0 ? ActualWidth : Width;
         var height = ActualHeight > 0 ? ActualHeight : Height;
-        var widthPixels = Math.Max(1, (int)Math.Round(width * dpi.ScaleX));
-        var heightPixels = Math.Max(1, (int)Math.Round(height * dpi.ScaleY));
         var workArea = screen.WorkingArea;
+        var widthPixels = Math.Min(workArea.Width, (int)Math.Round(width * dpi.ScaleX));
+        var heightPixels = Math.Min(workArea.Height, (int)Math.Round(height * dpi.ScaleY));
         var x = workArea.Left + Math.Max(0, (workArea.Width - widthPixels) / 2);
-        var y = workArea.Top + Math.Max(24, (workArea.Height - heightPixels) / 5);
+        var y = workArea.Top + Math.Max(0, (workArea.Height - heightPixels) / 5);
 
         var handle = new WindowInteropHelper(this).EnsureHandle();
         _ = SetWindowPos(handle, IntPtr.Zero, x, y, widthPixels, heightPixels, SwpNoZOrder | SwpNoActivate);

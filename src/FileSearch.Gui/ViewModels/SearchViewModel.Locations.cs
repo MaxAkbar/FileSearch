@@ -167,10 +167,14 @@ public sealed partial class SearchViewModel
     private void UseStandardSearchMatching() => UseQuickSearchMatching = false;
 
     public bool ApplyQuickSearchHandoff(string text, LocationScopeKind scope, IReadOnlyList<string> selectedRoots,
-        string folder, bool includeContent, FileResultViewModel? selectedResult)
+        string folder, IReadOnlyList<SearchTarget> targets, FileResultViewModel? selectedResult)
     {
         if (!CanSearch()) { HandoffFailureText = "Finish or cancel the current main-window operation before opening full search."; return false; }
-        try { _ = new QuickSearchNameQuery(text); }
+        try
+        {
+            if (targets.Any(target => target != SearchTarget.Content))
+                _ = new QuickSearchNameQuery(text);
+        }
         catch (ArgumentException error) { HandoffFailureText = _status.Text = error.Message; return false; }
         HandoffFailureText = "";
         SearchPath = folder;
@@ -181,7 +185,7 @@ public sealed partial class SearchViewModel
         MatchCase = false; UseIndex = true; IncludeSubfolders = true;
         FileNamePattern = ExcludeFileNamePattern = "";
         MinSizeKB = MaxSizeKB = 0; ModifiedAfterEnabled = ModifiedBeforeEnabled = false;
-        SetSearchTargets(includeContent ? [SearchTarget.FileNames, SearchTarget.FolderNames, SearchTarget.Content] : [SearchTarget.FileNames, SearchTarget.FolderNames]);
+        SetSearchTargets(targets);
         _handoffSelection = selectedResult;
         return true;
     }

@@ -239,6 +239,22 @@ checks, not physical keyboard or mouse, screen-reader, OS high-contrast, real
 network/offline recovery, performance or installed-product qualification. Models,
 OCR and PowerToys are unnecessary.
 
+## Quick Search streaming timings
+
+```powershell
+dotnet run --project benchmarks/FileSearch.UiPerfProbe/UiPerfProbe.csproj -c Release -- artifacts/quick-stream.json --quick-stream-baseline
+```
+
+This runs two queries in the same offscreen WPF window. A live name search
+walks a generated folder with 80 matching files and 1,800 subfolders. A
+scripted content provider supplies 500 hits for one file. The probe checks
+the result counts and records time from setting the query to the first
+realized row, sixth realized row for the folder search, and search completion.
+Use the median of repeats 1 through 5 for each case. Repeat 0 warms up the UI.
+Measurements include the query debounce and layout. Document rendering
+can finish later. The scripted case isolates UI work and excludes index
+lookup and content extraction time.
+
 ## Quick Search ranking baseline
 
 ```powershell

@@ -34,6 +34,8 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
     private readonly IFileSavePicker? _fileSavePicker;
     private readonly IUiDispatcher _dispatcher;
     private readonly SearchViewModel _search;
+    private readonly QuickSearchViewModel? _quickSearch;
+    private bool HasActiveSearch => _search.IsSearching || _quickSearch?.IsSearching == true;
     private readonly StatusBarViewModel _status;
     private readonly IBackgroundIndexerProcessService? _backgroundIndexer;
     private readonly IIndexHealthService _indexHealthService;
@@ -67,7 +69,8 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         IBackgroundIndexerProcessService? backgroundIndexer = null,
         IFileSavePicker? fileSavePicker = null,
         IIndexHealthService? indexHealthService = null,
-        ISemanticIndexStatusService? semanticIndexStatusService = null)
+        ISemanticIndexStatusService? semanticIndexStatusService = null,
+        QuickSearchViewModel? quickSearch = null)
     {
         _fileIndex = fileIndex;
         _indexingService = indexingService;
@@ -77,6 +80,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         _fileSavePicker = fileSavePicker;
         _dispatcher = dispatcher;
         _search = search;
+        _quickSearch = quickSearch;
         _status = status;
         _backgroundIndexer = backgroundIndexer;
         _indexHealthService = indexHealthService ?? new IndexHealthService(fileIndex);
@@ -106,6 +110,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         IndexedLocations.CollectionChanged += (_, _) => NotifyIndexCommandStateChanged();
         _applicationSettings.PropertyChanged += OnApplicationSettingsPropertyChanged;
         _search.PropertyChanged += OnSearchPropertyChanged;
+        if (_quickSearch is not null) _quickSearch.PropertyChanged += OnSearchPropertyChanged;
         _indexingService.StatusChanged += OnIndexingStatusChanged;
     }
 
@@ -205,7 +210,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
     public string CompactIndexDatabaseActionText =>
         IsIndexDatabaseCompactionQueued
             ? "Compact queued"
-            : IsIndexing || _search.IsSearching
+            : IsIndexing || HasActiveSearch
                 ? "Compact when idle"
                 : "Compact database";
 
@@ -646,7 +651,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanCompactIndexDatabase))]
     private async Task CompactIndexDatabaseAsync()
     {
-        if (_isIndexingOperationActive || IndexQueueLength > 0 || _search.IsSearching)
+        if (_isIndexingOperationActive || IndexQueueLength > 0 || HasActiveSearch)
         {
             await QueueIndexDatabaseCompactionAsync().ConfigureAwait(true);
             RunQueuedIndexDatabaseCompactionIfReady();
@@ -794,6 +799,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         _workerStatusCts?.Dispose();
         _indexingService.StatusChanged -= OnIndexingStatusChanged;
         _search.PropertyChanged -= OnSearchPropertyChanged;
+        if (_quickSearch is not null) _quickSearch.PropertyChanged -= OnSearchPropertyChanged;
         _applicationSettings.PropertyChanged -= OnApplicationSettingsPropertyChanged;
     }
 
@@ -842,11 +848,13 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         if (e.PropertyName == nameof(SearchViewModel.SearchPath))
             NotifyIndexCommandStateChanged();
 
+        // Both search windows raise IsSearching. Resume deferred maintenance
+        // only once the last foreground search has finished.
         if (e.PropertyName == nameof(SearchViewModel.IsSearching))
         {
             OnPropertyChanged(nameof(CompactIndexDatabaseActionText));
             RunQueuedIndexDatabaseCompactionIfReady();
-            if (!_search.IsSearching)
+            if (!HasActiveSearch)
             {
                 if (_refreshDatabaseAfterSearch)
                     _ = RefreshIndexDatabaseInfoAsync();
@@ -1282,7 +1290,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
     {
         if (_disposed)
             return;
-        if (_search.IsSearching)
+        if (HasActiveSearch)
         {
             _refreshDatabaseAfterSearch = true;
             return;
@@ -1361,7 +1369,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         if (!force && DateTime.UtcNow - _lastHealthRefreshUtc < TimeSpan.FromSeconds(2))
             return;
 
-        if (_search.IsSearching)
+        if (HasActiveSearch)
         {
             _refreshHealthAfterSearch = true;
             return;
@@ -1475,7 +1483,7 @@ public sealed partial class IndexViewModel : ObservableObject, IDisposable
         if (!IsIndexDatabaseCompactionQueued ||
             IsCompactingIndexDatabase ||
             _isIndexingOperationActive ||
-            _search.IsSearching)
+            HasActiveSearch)
         {
             return;
         }
