@@ -3361,6 +3361,10 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
 
     partial void OnQueryTextChanged(string value)
     {
+        // Release the row on edits so selecting it again reloads the saved search.
+        if (SelectedSavedSearch is { } saved && saved.QueryText != value)
+            SelectedSavedSearch = null;
+
         _handoffSelection = null;
         OnPropertyChanged(nameof(ResultsContextText));
         OnPropertyChanged(nameof(ResultsHeadlineText));

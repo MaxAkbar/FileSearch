@@ -261,6 +261,8 @@ internal static class SearchGuidanceSmoke
             replacement.ToggleCommand.Execute(null);
 
             SelectFindContentWithoutRewriting(search);
+            await CheckSavedSearchReselection(window, history);
+            checks.Add(new { check = "reload-same-saved-search-after-clear" });
             bool unchanged = sources.All(path => Hash(path) == hashes[path]);
             Require(unchanged, "A generated source file changed during read-only searching.");
             await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new
@@ -272,6 +274,27 @@ internal static class SearchGuidanceSmoke
             }, new JsonSerializerOptions { WriteIndented = true }));
         }
         finally { window.Close(); }
+    }
+
+    private static async Task CheckSavedSearchReselection(MainWindow window, HistoryViewModel history)
+    {
+        var section = (FrameworkElement)window.FindName("SavedSection");
+        var toggle = Descendants(window).OfType<ToggleButton>().Single(b => b.CommandParameter == section);
+        toggle.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+        await Settle();
+        var list = Descendants(section).OfType<ListBox>().Single();
+        var saved = history.SavedSearches.First(item => item.QueryText == "renewal-agreement");
+        var query = (TextBox)window.FindName("QueryBox");
+        var clear = Descendants(window).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Clear search");
+        list.SetCurrentValue(Selector.SelectedItemProperty, saved);
+        await Settle();
+        Require(list.IsVisible && query.Text == saved.QueryText && clear.IsVisible, "Saved search did not load.");
+        ((IInvokeProvider)new ButtonAutomationPeer(clear).GetPattern(PatternInterface.Invoke)!).Invoke();
+        await Settle();
+        Require(query.Text.Length == 0, "The clear button did not empty the search field.");
+        list.SetCurrentValue(Selector.SelectedItemProperty, saved);
+        await Settle();
+        Require(query.Text == saved.QueryText, "Selecting the same saved search after clearing did not reload it.");
     }
 
     private static void SelectFindContentWithoutRewriting(SearchViewModel search)

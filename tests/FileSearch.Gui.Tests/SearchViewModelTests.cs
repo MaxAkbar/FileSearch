@@ -775,6 +775,36 @@ public sealed class SearchViewModelTests
         });
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ClearingOrEditingTheQueryAllowsReselectingTheSameSavedSearch(bool useClearButton)
+    {
+        RunWithPump((_, vm, history, _, _) =>
+        {
+            vm.QueryText = "needle";
+            vm.FileNamePattern = "*.cs";
+            vm.SaveCurrentSearchCommand.Execute(null);
+            var saved = Assert.Single(history.SavedSearches);
+            vm.QueryText = "other";
+            vm.SelectedSavedSearch = saved;
+            Assert.Same(saved, vm.SelectedSavedSearch);
+
+            if (useClearButton)
+                vm.ClearQueryCommand.Execute(null);
+            else
+                vm.QueryText = "edited";
+
+            Assert.Null(vm.SelectedSavedSearch);
+            Assert.Same(saved, Assert.Single(history.SavedSearches));
+            vm.FileNamePattern = "*.txt";
+            vm.SelectedSavedSearch = saved;
+            Assert.Equal("needle", vm.QueryText);
+            Assert.Equal("*.cs", vm.FileNamePattern);
+            Assert.Same(saved, vm.SelectedSavedSearch);
+        });
+    }
+
     [Fact]
     public void SearchAfterSavedSearchSelectionKeepsPathWhenRecentPathSelectionClears()
     {
