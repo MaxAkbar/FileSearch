@@ -90,8 +90,6 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
         LoadPinnedResults();
     }
 
-    public event EventHandler? RequestHide;
-
     public event EventHandler? RequestOpenMainWindow;
 
     public event EventHandler? ExternalDialogOpened;
@@ -307,7 +305,6 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
             return;
 
         await result.OpenCommand.ExecuteAsync(null).ConfigureAwait(true);
-        RequestHide?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand(CanExecute = nameof(CanUseResult))]
@@ -319,7 +316,6 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
             return;
 
         result.RevealInExplorerCommand.Execute(null);
-        RequestHide?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand(CanExecute = nameof(CanUseResult))]
@@ -331,7 +327,6 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
             return;
 
         result.CopyPathCommand.Execute(null);
-        RequestHide?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand(CanExecute = nameof(CanPinResult))]
@@ -369,7 +364,9 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
                 settings.QuickSearchPinnedPaths.RemoveRange(MaxPinnedResults, settings.QuickSearchPinnedPaths.Count - MaxPinnedResults);
         });
         result.IsPinned = true;
-        RequestHide?.Invoke(this, EventArgs.Empty);
+        if (!string.IsNullOrWhiteSpace(SearchText))
+            ProjectRankedResults();
+        StatusText = "Pinned result.";
     }
 
     [RelayCommand(CanExecute = nameof(CanUseResult))]
@@ -448,7 +445,6 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
             return;
 
         await result.OpenImageOcrPreviewCommand.ExecuteAsync(null).ConfigureAwait(true);
-        RequestHide?.Invoke(this, EventArgs.Empty);
     }
 
     private bool CanUseResult(FileResultViewModel? result)
@@ -474,9 +470,7 @@ public sealed partial class QuickSearchViewModel : ObservableObject, IDisposable
                 : _mainSearch.HandoffFailureText;
             return;
         }
-        Dismiss();
         RequestOpenMainWindow?.Invoke(this, EventArgs.Empty);
-        RequestHide?.Invoke(this, EventArgs.Empty);
         await _mainSearch.SearchCommand.ExecuteAsync(null).ConfigureAwait(true);
     }
 

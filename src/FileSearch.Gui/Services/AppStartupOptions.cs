@@ -12,6 +12,7 @@ internal sealed record AppStartupOptions(
     string? SelectedPath = null)
 {
     public static AppStartupOptions Empty { get; } = new(false, null);
+    public bool StartInTray { get; init; }
 
     public static AppStartupOptions Parse(
         IEnumerable<string> args,
@@ -21,6 +22,7 @@ internal sealed record AppStartupOptions(
         ArgumentNullException.ThrowIfNull(directoryExists);
 
         var startInBackground = false;
+        var startInTray = false;
         string? startupFolder = null;
         string? queryText = null;
         string? selectedPath = null;
@@ -62,6 +64,12 @@ internal sealed record AppStartupOptions(
                 continue;
             }
 
+            if (string.Equals(candidate, StartupRegistration.TrayArgument, StringComparison.OrdinalIgnoreCase))
+            {
+                startInTray = true;
+                continue;
+            }
+
             if (IsBackgroundArgument(candidate))
             {
                 startInBackground = true;
@@ -77,8 +85,8 @@ internal sealed record AppStartupOptions(
 
         // A removed indexed folder must not silently redirect a launcher query
         // to the last-used folder or the application's working directory.
-        return new AppStartupOptions(startInBackground, startupFolder,
-            invalidSearchPath ? null : queryText, target, selectedPath);
+        return new AppStartupOptions(startInBackground || startInTray, startupFolder,
+            invalidSearchPath ? null : queryText, target, selectedPath) { StartInTray = startInTray };
     }
 
     private static bool IsBackgroundArgument(string value) =>

@@ -52,8 +52,6 @@ internal static class QuickInteractionSmoke
             new FakeFolderPicker(), volumeNameIndex: volume);
         var window = new QuickSearchWindow { DataContext = quick, Left = -32000, Top = -32000,
             WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false, ShowInTaskbar = false };
-        int hides = 0;
-        quick.RequestHide += (_, _) => hides++;
         var rows = new List<object>();
         try
         {
@@ -187,6 +185,19 @@ internal static class QuickInteractionSmoke
             quick.IsContextVisible = true;
             await WaitUntil(() => quick.IsPreviewVisible && quick.PreviewContent.Contains(Path.GetFileName(chosen.FullPath), StringComparison.Ordinal));
             string previewBeforeArrival = quick.PreviewContent;
+            // Raise WPF's real deactivation event without taking focus from the desktop.
+            typeof(Window).GetMethod("OnDeactivated", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(window, [EventArgs.Empty]);
+            await Settle();
+            Require(window.IsVisible && quick.IsSearching && query.Text == "needle" &&
+                    ReferenceEquals(quick.SelectedResult, chosen) && quick.IsPreviewVisible && quick.PreviewContent == previewBeforeArrival,
+                "Switching to another window dismissed Quick Search or interrupted the query, selection, or preview.");
+            window.ShowFromHotkey();
+            await Settle();
+            Require(quick.IsSearching && query.Text == "needle" && ReferenceEquals(quick.SelectedResult, chosen) &&
+                    tabs.SelectedIndex == 0 && quick.PreviewContent == previewBeforeArrival,
+                "Returning with the hotkey reset the active search or preview.");
+            rows.Add(new { check = "deactivation-preserves-running-search-selection-and-preview" });
             source.Release.TrySetResult();
             await WaitUntil(() => !quick.IsSearching && quick.Results.Count == paths.Length + 1);
             Require(ReferenceEquals(quick.SelectedResult, chosen) && quick.PreviewContent == previewBeforeArrival,
@@ -197,13 +208,13 @@ internal static class QuickInteractionSmoke
             int actions = launcher.ActionCount;
             Require(!Route(window, scope, Key.Enter) && !Route(window, targets, Key.Enter),
                 "Native scope/content Enter was intercepted by the result shortcut.");
-            Require(launcher.ActionCount == actions && hides == 0, "Native control Enter opened a result.");
+            Require(launcher.ActionCount == actions && window.IsVisible, "Native control Enter opened a result.");
             rows.Add(new { check = "scope-and-content-enter-remain-native" });
 
             matches.SelectAll();
             Require(!Route(window, matches, Key.C, ModifierKeys.Control) && !Route(window, matches, Key.Enter),
                 "Matches preview native copy/Enter was intercepted.");
-            Require(!Route(window, query, Key.C, ModifierKeys.Control) && launcher.ActionCount == actions && hides == 0,
+            Require(!Route(window, query, Key.C, ModifierKeys.Control) && launcher.ActionCount == actions && window.IsVisible,
                 "Text editing copied a path or hid Quick Search.");
             rows.Add(new { check = "query-and-matches-native-copy-enter", selectedCharacters = matches.SelectionLength });
 
@@ -223,37 +234,45 @@ internal static class QuickInteractionSmoke
             quick.SelectedResult = quick.Results.First(result => !ReferenceEquals(result, chosen));
             Invoke(buttons.Single(button => AutomationProperties.GetName(button) == "Copy result path"));
             await WaitUntil(() => launcher.Copied is not null);
-            Require(launcher.Copied == chosen.FullPath && hides == 1, "Copy action targeted the wrong result or did not dismiss.");
-            Show(window); Invoke(buttons.Single(button => AutomationProperties.GetName(button) == "Reveal result in Explorer"));
+            Require(launcher.Copied == chosen.FullPath && window.IsVisible, "Copy used the wrong result or dismissed Quick Search.");
+            Invoke(buttons.Single(button => AutomationProperties.GetName(button) == "Reveal result in Explorer"));
             await WaitUntil(() => launcher.Revealed is not null);
-            Require(launcher.Revealed == chosen.FullPath && hides == 2, "Reveal action targeted the wrong result.");
-            Show(window); Invoke(open); await WaitUntil(() => launcher.Opened is not null);
-            Require(launcher.Opened == chosen.FullPath && hides == 3, "Open action targeted the wrong result.");
+            Require(launcher.Revealed == chosen.FullPath && window.IsVisible, "Reveal used the wrong result or dismissed Quick Search.");
+            Invoke(open); await WaitUntil(() => launcher.Opened is not null);
+            Require(launcher.Opened == chosen.FullPath && window.IsVisible, "Open used the wrong result or dismissed Quick Search.");
             rows.Add(new { check = "uia-copy-reveal-open-use-row-target", copied = launcher.Copied, revealed = launcher.Revealed, opened = launcher.Opened });
 
-            Show(window); list.ScrollIntoView(chosen); list.UpdateLayout();
-            selectedRow = (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(chosen);
-            var pin = Descendants(selectedRow).OfType<Button>().Single(button => AutomationProperties.GetName(button) == chosen.PinActionText);
-            Invoke(pin); await Settle();
-            Require(settings.Current.QuickSearchPinnedPaths.Contains(chosen.FullPath) && chosen.IsPinned && hides == 4,
-                "Pin action did not retain its target or expected dismissal.");
-            Show(window); Invoke(pin); await Settle();
-            Require(!settings.Current.QuickSearchPinnedPaths.Contains(chosen.FullPath) && !chosen.IsPinned && hides == 4 && window.IsVisible,
+            // Pinning can move the row and recycle its old ListBoxItem.
+            ListBoxItem ChosenRow()
+            {
+                list.ScrollIntoView(chosen); list.UpdateLayout();
+                return (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(chosen);
+            }
+            Button PinButton() => Descendants(ChosenRow()).OfType<Button>()
+                .Single(button => AutomationProperties.GetName(button) == chosen.PinActionText);
+            Invoke(PinButton()); await Settle();
+            Require(settings.Current.QuickSearchPinnedPaths.Contains(chosen.FullPath) && chosen.IsPinned && window.IsVisible,
+                "Pin used the wrong result or dismissed Quick Search.");
+            Invoke(PinButton()); await Settle();
+            Require(!settings.Current.QuickSearchPinnedPaths.Contains(chosen.FullPath) && !chosen.IsPinned && window.IsVisible,
                 "Unpin action changed target or unexpectedly dismissed.");
-            rows.Add(new { check = "uia-pin-unpin-and-dynamic-accessible-name", pinName = new ButtonAutomationPeer(pin).GetName() });
+            rows.Add(new { check = "uia-pin-unpin-and-dynamic-accessible-name", pinName = new ButtonAutomationPeer(PinButton()).GetName() });
 
             quick.SelectedResult = chosen;
+            selectedRow = ChosenRow();
+            launcher.Copied = launcher.Revealed = launcher.Opened = null;
             Require(Route(window, selectedRow, Key.C, ModifierKeys.Control), "Result copy shortcut was not handled.");
-            Require(launcher.Copied == chosen.FullPath && hides == 5, "Result copy shortcut did not use the selected result.");
-            Show(window); Require(Route(window, selectedRow, Key.R, ModifierKeys.Control), "Result reveal shortcut was not handled.");
-            Require(launcher.Revealed == chosen.FullPath && hides == 6, "Result reveal shortcut did not use the selected result.");
-            Show(window); Require(Route(window, query, Key.Enter), "Query Enter did not open the selected result.");
-            await WaitUntil(() => hides == 7);
-            Require(launcher.Opened == chosen.FullPath, "Query Enter opened the wrong result.");
-            Show(window); Require(Route(window, selectedRow, Key.P, ModifierKeys.Control), "Result pin shortcut was not handled.");
-            Require(chosen.IsPinned && hides == 8, "Result pin shortcut did not pin the selected result.");
-            Show(window); Require(Route(window, selectedRow, Key.P, ModifierKeys.Control), "Result unpin shortcut was not handled.");
-            Require(!chosen.IsPinned && hides == 8, "Result unpin shortcut dismissed unexpectedly.");
+            Require(launcher.Copied == chosen.FullPath && window.IsVisible, "Copy shortcut failed or dismissed Quick Search.");
+            Require(Route(window, selectedRow, Key.R, ModifierKeys.Control), "Result reveal shortcut was not handled.");
+            Require(launcher.Revealed == chosen.FullPath && window.IsVisible, "Reveal shortcut failed or dismissed Quick Search.");
+            Require(Route(window, query, Key.Enter), "Query Enter did not open the selected result.");
+            await WaitUntil(() => launcher.Opened is not null);
+            Require(launcher.Opened == chosen.FullPath && window.IsVisible, "Query Enter opened the wrong result or dismissed Quick Search.");
+            Require(Route(window, selectedRow, Key.P, ModifierKeys.Control), "Result pin shortcut was not handled.");
+            Require(chosen.IsPinned && window.IsVisible, "Pin shortcut failed or dismissed Quick Search.");
+            Require(Route(window, ChosenRow(), Key.P, ModifierKeys.Control), "Result unpin shortcut was not handled.");
+            Require(!chosen.IsPinned && window.IsVisible && quick.IsPreviewVisible && query.Text == "needle" &&
+                    ReferenceEquals(quick.SelectedResult, chosen), "Result actions changed the active search or dismissed Quick Search.");
             rows.Add(new { check = "keyboard-copy-reveal-open-pin-unpin", selected = chosen.ResultKey });
 
             quick.IsPreviewVisible = false;
@@ -269,9 +288,17 @@ internal static class QuickInteractionSmoke
             actions = launcher.ActionCount;
             quick.SearchText = "different query";
             Route(window, query, Key.Enter);
-            Require(launcher.ActionCount == actions && hides == 8, "Immediate Enter after query change opened a stale result during debounce.");
+            Require(launcher.ActionCount == actions && window.IsVisible, "Immediate Enter after query change opened a stale result during debounce.");
             rows.Add(new { check = "query-change-immediate-enter-cannot-open-old-selection" });
             Save(window, Path.ChangeExtension(output, ".png"));
+            Require(Route(window, query, Key.Escape) && !window.IsVisible && !quick.IsSearching,
+                "Escape did not dismiss Quick Search and stop the running search.");
+            window.Show();
+            quick.PrepareForShow();
+            await Settle();
+            Invoke(Descendants(window).OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Close Quick Search"));
+            await WaitUntil(() => !window.IsVisible);
+            rows.Add(new { check = "escape-and-close-button-dismiss-quick-search" });
             File.WriteAllText(output, JsonSerializer.Serialize(new { verification = "Scripted WPF routes and UI Automation; fake shell, no physical input", rows }, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch
@@ -300,7 +327,6 @@ internal static class QuickInteractionSmoke
         typeof(QuickSearchWindow).GetMethod("OnResultDoubleClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [target, args]);
     }
     private static void Invoke(Button button) => ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)!).Invoke();
-    private static void Show(Window window) { if (!window.IsVisible) window.Show(); }
     private static async Task Settle() { await Task.Delay(80); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); }
     private static async Task WaitUntil(Func<bool> condition)
     {

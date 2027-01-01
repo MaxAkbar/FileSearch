@@ -363,9 +363,14 @@ internal static class FilePreviewSmoke
             await quick.OpenResultCommand.ExecuteAsync(null);
             popup = Application.Current.Windows.Cast<Window>().Except(before).Single();
             await Wait((FileDocumentPreview)popup.Content);
-            if (quickWindow.IsVisible || !popup.IsVisible || popup.Owner == quickWindow ||
+            if (!quickWindow.IsVisible || !popup.IsVisible || popup.Owner == quickWindow ||
                 Descendants(popup).OfType<DatabasePreviewControl>().Single().PreviewState != "Ready")
-                throw new InvalidOperationException("The database viewer did not survive Quick Search dismissal.");
+                throw new InvalidOperationException("Opening a database should keep both Quick Search and the viewer open.");
+            var closeQuick = Descendants(quickWindow).OfType<Button>().Single(button =>
+                System.Windows.Automation.AutomationProperties.GetName(button) == "Close Quick Search");
+            closeQuick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (quickWindow.IsVisible || !popup.IsVisible)
+                throw new InvalidOperationException("Closing Quick Search also closed the database viewer.");
             popup.Close();
             if (!original.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(hit.Path))))
                 throw new InvalidOperationException("Opening the database changed its source bytes.");

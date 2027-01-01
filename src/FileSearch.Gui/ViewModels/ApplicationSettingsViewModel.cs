@@ -40,6 +40,9 @@ public sealed partial class ApplicationSettingsViewModel : ObservableObject
     private QuickSearchScopeOption _quickSearchDefaultScope;
     private bool _quickSearchRememberLastScope;
     private bool _keepIndexUpdatedAfterClose;
+    private bool _startFileSearchAtSignIn;
+    private bool _updatingFileSearchStartup;
+    private string? _fileSearchStartupError;
     private bool _startBackgroundIndexerAtSignIn;
     private bool _pauseIndexingOnBattery;
     private bool _indexOnlyWhenIdle;
@@ -90,6 +93,7 @@ public sealed partial class ApplicationSettingsViewModel : ObservableObject
         _quickSearchRememberLastScope = _settingsService.Current.QuickSearchRememberLastScope;
         QuickSearchTargets = new QuickSearchTargetsViewModel(settingsService);
         _keepIndexUpdatedAfterClose = _settingsService.Current.KeepIndexUpdatedAfterClose;
+        _startFileSearchAtSignIn = _settingsService.Current.StartFileSearchAtSignIn;
         _startBackgroundIndexerAtSignIn = _settingsService.Current.StartBackgroundIndexerAtSignIn;
         _pauseIndexingOnBattery = _settingsService.Current.PauseIndexingOnBattery;
         _indexOnlyWhenIdle = _settingsService.Current.IndexOnlyWhenIdle;
@@ -540,6 +544,63 @@ public sealed partial class ApplicationSettingsViewModel : ObservableObject
             _ => "Balances indexing progress with foreground responsiveness",
         };
 
+    public bool ShowInTaskbar
+    {
+        get => _settingsService.Current.ShowInTaskbar;
+        set
+        {
+            if (value == ShowInTaskbar) return;
+            _settingsService.Update(settings => settings.ShowInTaskbar = value);
+            OnPropertyChanged();
+        }
+    }
+
+    public bool StartFileSearchAtSignIn
+    {
+        get => _startFileSearchAtSignIn;
+        set
+        {
+            if (value != _startFileSearchAtSignIn)
+                _ = UpdateFileSearchStartupAsync(value);
+        }
+    }
+
+    public bool CanChangeFileSearchStartup => _startupRegistration is not null && !_updatingFileSearchStartup;
+
+    public string FileSearchStartupSummary => _fileSearchStartupError ??
+        "Start in the system tray at sign-in so Quick Search is ready without opening the main window.";
+
+    public Task RefreshFileSearchStartupAsync() => UpdateFileSearchStartupAsync(null);
+
+    // Only an explicit toggle should write a Windows startup entry. When Settings
+    // reopens, reflect changes made in Windows without re-enabling a disabled task.
+    private async Task UpdateFileSearchStartupAsync(bool? requested)
+    {
+        if (_startupRegistration is null || _updatingFileSearchStartup) return;
+        _updatingFileSearchStartup = true;
+        OnPropertyChanged(nameof(CanChangeFileSearchStartup));
+        try
+        {
+            if (requested is bool enabled)
+                await _startupRegistration.SetFileSearchStartupAsync(enabled);
+            _startFileSearchAtSignIn = requested ?? await _startupRegistration.IsFileSearchStartupEnabledAsync();
+            if (_settingsService.Current.StartFileSearchAtSignIn != _startFileSearchAtSignIn)
+                _settingsService.Update(settings => settings.StartFileSearchAtSignIn = _startFileSearchAtSignIn);
+            _fileSearchStartupError = null;
+        }
+        catch (Exception ex)
+        {
+            _fileSearchStartupError = $"Couldn’t update FileSearch startup. {ex.Message}";
+        }
+        finally
+        {
+            _updatingFileSearchStartup = false;
+            OnPropertyChanged(nameof(StartFileSearchAtSignIn));
+            OnPropertyChanged(nameof(FileSearchStartupSummary));
+            OnPropertyChanged(nameof(CanChangeFileSearchStartup));
+        }
+    }
+
     public bool KeepIndexUpdatedAfterClose
     {
         get => _keepIndexUpdatedAfterClose;
@@ -982,9 +1043,9 @@ public sealed partial class ApplicationSettingsViewModel : ObservableObject
             {
                 AddQuickSearchShortcutBinding(QuickSearchShortcutAction.Close, "Close Quick Search", "Hide the quick window.", settings.Close);
                 AddQuickSearchShortcutBinding(QuickSearchShortcutAction.FocusResults, "Focus results", "Move from the search box into the results list.", settings.FocusResults);
-                AddQuickSearchShortcutBinding(QuickSearchShortcutAction.OpenSelectedResult, "Open selected result", "Open the selected result and close Quick Search.", settings.OpenSelectedResult);
-                AddQuickSearchShortcutBinding(QuickSearchShortcutAction.RevealSelectedResult, "Reveal selected result", "Show the selected result in Explorer and close Quick Search.", settings.RevealSelectedResult);
-                AddQuickSearchShortcutBinding(QuickSearchShortcutAction.CopySelectedResultPath, "Copy selected path", "Copy the selected result path and close Quick Search.", settings.CopySelectedResultPath);
+                AddQuickSearchShortcutBinding(QuickSearchShortcutAction.OpenSelectedResult, "Open selected result", "Open the selected result.", settings.OpenSelectedResult);
+                AddQuickSearchShortcutBinding(QuickSearchShortcutAction.RevealSelectedResult, "Reveal selected result", "Show the selected result in Explorer.", settings.RevealSelectedResult);
+                AddQuickSearchShortcutBinding(QuickSearchShortcutAction.CopySelectedResultPath, "Copy selected path", "Copy the selected result path.", settings.CopySelectedResultPath);
                 AddQuickSearchShortcutBinding(QuickSearchShortcutAction.PinSelectedResult, "Pin selected result", "Pin or unpin the selected result.", settings.PinSelectedResult);
                 AddQuickSearchShortcutBinding(QuickSearchShortcutAction.PreviewSelectedResult, "Toggle preview", "Show or hide the Quick Search preview pane.", settings.PreviewSelectedResult);
                 return;

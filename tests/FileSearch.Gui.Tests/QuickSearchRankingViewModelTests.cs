@@ -98,7 +98,7 @@ public sealed class QuickSearchRankingViewModelTests : IDisposable
     }
 
     [Fact]
-    public void UnpinningAnActiveTiedResultReordersItWithoutLosingExplicitSelection()
+    public void TogglingPinReordersTiedResultsWithoutLosingExplicitSelection()
     {
         string first = FileAt("a-needle.txt"), pinned = FileAt("b-needle.txt");
         var ranking = QuickSearchNameRanking.Compile("needle");
@@ -115,14 +115,16 @@ public sealed class QuickSearchRankingViewModelTests : IDisposable
             Assert.True(chosen.IsPinned);
             quick.SelectedResult = chosen;
             quick.MarkSelectionExplicit();
-            int hides = 0;
-            quick.RequestHide += (_, _) => hides++;
             quick.PinResultCommand.Execute(chosen);
             Assert.Equal(first, quick.Results[0].FullPath);
             Assert.Same(chosen, quick.SelectedResult);
             Assert.False(chosen.IsPinned);
             Assert.DoesNotContain(pinned, settings.Current.QuickSearchPinnedPaths);
-            Assert.Equal(0, hides);
+            quick.PinResultCommand.Execute(chosen);
+            Assert.Same(chosen, quick.Results[0]);
+            Assert.Same(chosen, quick.SelectedResult);
+            Assert.True(chosen.IsPinned);
+            Assert.True(quick.IsPreviewVisible);
         });
     }
 

@@ -1,6 +1,5 @@
 using System;
 using System.ComponentModel;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -30,7 +29,6 @@ public partial class QuickSearchWindow : Window
     private const uint SwpNoActivate = 0x0010;
 
     private Point _dragStartPoint;
-    private bool _isShowingFromHotkey;
     private int _externalDialogDepth;
     private bool _databaseFindVisible;
     private readonly double _normalMinimumHeight;
@@ -195,23 +193,23 @@ public partial class QuickSearchWindow : Window
 
     public void ShowFromHotkey()
     {
-        _isShowingFromHotkey = true;
-        QuickPreviewTabs.SelectedIndex = 1;
-        if (DataContext is QuickSearchViewModel viewModel)
-            viewModel.PrepareForShow();
-
-        PositionOnActiveMonitor();
         if (!IsVisible)
+        {
+            QuickPreviewTabs.SelectedIndex = 1;
+            if (DataContext is QuickSearchViewModel viewModel)
+                viewModel.PrepareForShow();
+
+            PositionOnActiveMonitor();
             Show();
+            PositionOnActiveMonitor();
+        }
 
         if (WindowState == WindowState.Minimized)
             WindowState = WindowState.Normal;
 
-        PositionOnActiveMonitor();
         Activate();
         SearchBox.Focus();
         SearchBox.SelectAll();
-        _isShowingFromHotkey = false;
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -222,7 +220,6 @@ public partial class QuickSearchWindow : Window
         UpdatePreviewHeight();
         if (e.OldValue is QuickSearchViewModel oldViewModel)
         {
-            oldViewModel.RequestHide -= OnRequestHide;
             oldViewModel.ExternalDialogOpened -= OnExternalDialogOpened;
             oldViewModel.ExternalDialogClosed -= OnExternalDialogClosed;
             oldViewModel.PropertyChanged -= OnPreviewContextChanged;
@@ -230,14 +227,11 @@ public partial class QuickSearchWindow : Window
 
         if (e.NewValue is QuickSearchViewModel newViewModel)
         {
-            newViewModel.RequestHide += OnRequestHide;
             newViewModel.ExternalDialogOpened += OnExternalDialogOpened;
             newViewModel.ExternalDialogClosed += OnExternalDialogClosed;
             newViewModel.PropertyChanged += OnPreviewContextChanged;
         }
     }
-
-    private void OnRequestHide(object? sender, EventArgs e) => DismissAndHide();
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => DismissAndHide();
 
@@ -382,7 +376,6 @@ public partial class QuickSearchWindow : Window
 
         var data = new DataObject(System.Windows.DataFormats.FileDrop, new[] { file.FullPath });
         DragDrop.DoDragDrop(ResultsList, data, DragDropEffects.Copy);
-        DismissAndHide();
     }
 
     private static bool IsWithinScrollBar(object? source)
@@ -399,12 +392,6 @@ public partial class QuickSearchWindow : Window
         }
 
         return false;
-    }
-
-    private void OnDeactivated(object sender, EventArgs e)
-    {
-        if (!_isShowingFromHotkey && _externalDialogDepth == 0 && !OwnedWindows.Cast<Window>().Any(window => window.IsVisible))
-            DismissAndHide();
     }
 
     private void OnExternalDialogOpened(object? sender, EventArgs e)
@@ -431,7 +418,7 @@ public partial class QuickSearchWindow : Window
         }, DispatcherPriority.ApplicationIdle);
     }
 
-    private void DismissAndHide()
+    internal void DismissAndHide()
     {
         QuickTargetsButton.IsChecked = QuickFolderButton.IsChecked = QuickLocationSelectionButton.IsChecked = false;
         SetDatabaseFindLayout(false);

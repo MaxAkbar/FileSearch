@@ -33,7 +33,8 @@ internal static class SettingsSmoke
         };
         using var drives = new DriveNameIndexViewModel(volumes, settings, new InlineDispatcher(), status);
         var styles = new FakeStyleService();
-        var model = new ApplicationSettingsViewModel(settings, status, themeService: themes, styleService: styles,
+        var startup = new FakeStartupRegistrationService();
+        var model = new ApplicationSettingsViewModel(settings, status, startup, themeService: themes, styleService: styles,
             semanticModelCatalog: new EmbeddingModelPackCatalog(), semanticModelInstaller: installer, driveNameIndex: drives);
         var launcher = new FakeFileLauncher();
         var history = new HistoryViewModel(settings, model, status);
@@ -51,7 +52,7 @@ internal static class SettingsSmoke
         };
         var window = new SettingsWindow
         {
-            DataContext = model, ShowActivated = false, ShowInTaskbar = false,
+            DataContext = model, ShowActivated = false,
             WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000
         };
         try
@@ -92,6 +93,24 @@ internal static class SettingsSmoke
                     switch (title)
                     {
                         case "General":
+                            var taskbar = Find<CheckBox>("Show FileSearch in the taskbar");
+                            Require(taskbar.IsChecked == !compact && window.ShowInTaskbar == !compact,
+                                "The taskbar switch lost its saved state.");
+                            taskbar.SetCurrentValue(ToggleButton.IsCheckedProperty, compact);
+                            await Settle();
+                            Require(settings.Current.ShowInTaskbar == compact && window.ShowInTaskbar == compact && window.IsVisible,
+                                "Taskbar visibility did not update immediately or closed the settings window.");
+                            var autostart = Find<CheckBox>("Start FileSearch when Windows starts");
+                            Require(autostart.IsEnabled && autostart.IsChecked == compact, "FileSearch startup state was lost.");
+                            startup.ThrowOnEnable = startup.ThrowOnDisable = true;
+                            autostart.SetCurrentValue(ToggleButton.IsCheckedProperty, !compact);
+                            await Settle();
+                            Require(autostart.IsChecked == compact && model.FileSearchStartupSummary.Contains("blocked"),
+                                "FileSearch startup switch did not revert after Windows refused the change.");
+                            startup.ThrowOnEnable = startup.ThrowOnDisable = false;
+                            autostart.SetCurrentValue(ToggleButton.IsCheckedProperty, !compact);
+                            Require(settings.Current.StartFileSearchAtSignIn == !compact && startup.FileSearchEnabled == !compact &&
+                                    startup.FileSearchUpdateCount == (compact ? 4 : 2), "FileSearch startup did not save.");
                             var size = Find<ComboBox>("Sidebar page size");
                             Require(Equals(size.SelectedItem, compact ? 17 : 13), "Sidebar page size was lost.");
                             size.SetCurrentValue(Selector.SelectedItemProperty, 17);

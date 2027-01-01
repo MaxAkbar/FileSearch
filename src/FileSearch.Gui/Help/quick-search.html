@@ -40,12 +40,13 @@
             <section class="hero">
                 <div class="eyebrow">Quick Search</div>
                 <h1>Search from anywhere.</h1>
-                <p class="lead">Quick Search is a small launcher-style window for everyday lookups. It opens over your current work, focuses the search box, streams results as you type, and closes after you act on a result.</p>
+                <p class="lead">Quick Search focuses the search box and shows results as you type. It stays open when you switch apps, use a result, or open full search. Press <kbd>Esc</kbd> or click <strong>Close</strong> when you’re done.</p>
             </section>
 
             <h2>Open Quick Search</h2>
-            <p>Drag the six dots beside the search box or the empty space along the top to move the window. Drag an edge to resize it. Quick Search opens on the active monitor each time.</p>
-            <p>FileSearch must be running for the global hotkey to work. If <strong>Keep index updated after closing window</strong> is enabled, closing the main window keeps FileSearch in the tray and the hotkey remains available. The default hotkey is <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>.</p>
+            <p>Drag the six dots beside the search box or the empty space along the top to move the window. Drag an edge to resize it. Quick Search opens on the active monitor. Use the global hotkey or right-click the system tray icon and choose <strong>Quick Search</strong> to return to the same search and preview, even with <strong>Settings &gt; General &gt; Show FileSearch in the taskbar</strong> turned off.</p>
+            <p>Press <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> to open Quick Search while FileSearch is running. To use this shortcut as soon as you sign in, turn on <strong>File &gt; Settings &gt; General &gt; Start FileSearch when Windows starts</strong>. FileSearch starts in the system tray without opening the main window.</p>
+            <p>To keep the shortcut available after you close the main window, turn on <strong>Settings &gt; Indexing &gt; Keep index updated after closing window</strong>.</p>
             <div class="table-wrap">
                 <table>
                     <thead>
@@ -145,11 +146,11 @@
             <h2>Actions</h2>
             <p>Hover over a result or use <kbd>Tab</kbd> to reach its action buttons.</p>
             <ul class="plain-list">
-                <li><strong>Open</strong> opens the exact source location when available, otherwise opens the file in its default app, then closes Quick Search.</li>
-                <li><strong>OCR preview</strong> opens a dedicated highlighted preview for image, scanned-PDF-page, and embedded-image OCR hits, then closes Quick Search.</li>
-                <li><strong>Reveal</strong> opens Explorer with the file selected and closes Quick Search.</li>
-                <li><strong>Copy path</strong> copies the full path and closes Quick Search.</li>
-                <li><strong>Pin</strong> saves the result to the top of the quick window's pinned list and closes Quick Search.</li>
+                <li><strong>Open</strong> opens the exact source location when available. Otherwise it opens the file in its default app.</li>
+                <li><strong>OCR preview</strong> opens a highlighted preview for matches in images, scanned PDF pages, and embedded images.</li>
+                <li><strong>Reveal</strong> opens Explorer with the file selected.</li>
+                <li><strong>Copy path</strong> copies the full path.</li>
+                <li><strong>Pin</strong> saves the result to the top of the quick window's pinned list.</li>
                 <li>Dragging a result out of the window starts a standard Windows file drag-and-drop operation.</li>
             </ul>
 

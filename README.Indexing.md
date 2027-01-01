@@ -82,6 +82,8 @@ The **Index** menu includes:
 
 By default, `FileSearch.Gui.exe` manages indexing. With **Start background indexer when Windows starts** enabled, FileSearch uses the separate `FileSearch.Indexer.exe` worker.
 
+**Settings → General → Start FileSearch when Windows starts** launches `FileSearch.Gui.exe --tray` at sign-in so the Quick Search shortcut is available. This setting works independently of the background indexer and the main window's close behavior.
+
 When the desktop app takes over indexing, it skips the shutdown request if no worker is running. If a worker needs to stop, you can type in the main window while it exits. Local indexing and commands that change the index wait for the worker to stop. If FileSearch cannot confirm shutdown, exit FileSearch and restart it to retry.
 
 Closing the main window behaves differently based on settings:

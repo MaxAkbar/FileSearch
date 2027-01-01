@@ -188,6 +188,20 @@ internal sealed class FakeFileOpenPicker : IFileOpenPicker
 
 internal sealed class FakeStartupRegistrationService : IStartupRegistrationService
 {
+    public bool FileSearchEnabled { get; set; }
+    public int FileSearchUpdateCount { get; private set; }
+
+    public Task<bool> IsFileSearchStartupEnabledAsync() => Task.FromResult(FileSearchEnabled);
+
+    public Task SetFileSearchStartupAsync(bool enabled)
+    {
+        FileSearchUpdateCount++;
+        if (enabled ? ThrowOnEnable : ThrowOnDisable)
+            throw new InvalidOperationException("FileSearch startup blocked");
+        FileSearchEnabled = enabled;
+        return Task.CompletedTask;
+    }
+
     public bool IsEnabled { get; set; }
 
     public bool ThrowOnEnable { get; set; }

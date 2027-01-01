@@ -32,6 +32,10 @@ public sealed class AppSettings
 
     public bool KeepIndexUpdatedAfterClose { get; set; }
 
+    public bool StartFileSearchAtSignIn { get; set; }
+
+    public bool ShowInTaskbar { get; set; } = true;
+
     public bool StartBackgroundIndexerAtSignIn { get; set; }
 
     public bool PauseIndexingOnBattery { get; set; }

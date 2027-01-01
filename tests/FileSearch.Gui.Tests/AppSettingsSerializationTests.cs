@@ -28,6 +28,8 @@ public sealed class AppSettingsSerializationTests
             SidebarPageSize = 15,
             IndexerResourceProfile = IndexerResourceProfile.Low,
             KeepIndexUpdatedAfterClose = true,
+            StartFileSearchAtSignIn = true,
+            ShowInTaskbar = false,
             StartBackgroundIndexerAtSignIn = true,
             PauseIndexingOnBattery = true,
             IndexOnlyWhenIdle = true,
@@ -196,6 +198,8 @@ public sealed class AppSettingsSerializationTests
         Assert.Equal(15, loaded.SidebarPageSize);
         Assert.Equal(IndexerResourceProfile.Low, loaded.IndexerResourceProfile);
         Assert.True(loaded.KeepIndexUpdatedAfterClose);
+        Assert.True(loaded.StartFileSearchAtSignIn);
+        Assert.False(loaded.ShowInTaskbar);
         Assert.True(loaded.StartBackgroundIndexerAtSignIn);
         Assert.True(loaded.PauseIndexingOnBattery);
         Assert.True(loaded.IndexOnlyWhenIdle);
@@ -335,6 +339,8 @@ public sealed class AppSettingsSerializationTests
         JsonSettingsStore.MigrateLegacyFields(settings);
 
         Assert.True(settings.KeepIndexUpdatedAfterClose);
+        Assert.False(settings.StartFileSearchAtSignIn);
+        Assert.True(settings.ShowInTaskbar);
         Assert.True(settings.StartBackgroundIndexerAtSignIn);
         Assert.Null(settings.RunInBackground);
     }

@@ -24,6 +24,67 @@ public sealed class ApplicationSettingsViewModelTests
     }
 
     [Fact]
+    public void FileSearchStartupIsOptInAndIndependentOfWorkerAndClosePreferences()
+    {
+        var settings = new FakeSettingsService();
+        var startup = new FakeStartupRegistrationService();
+        var model = new ApplicationSettingsViewModel(settings, new StatusBarViewModel(), startup);
+        Assert.False(model.StartFileSearchAtSignIn);
+        model.StartFileSearchAtSignIn = true;
+        Assert.True(startup.FileSearchEnabled);
+        Assert.True(settings.Current.StartFileSearchAtSignIn);
+        Assert.False(settings.Current.KeepIndexUpdatedAfterClose);
+        Assert.False(settings.Current.StartBackgroundIndexerAtSignIn);
+        Assert.Equal(0, startup.DisableCallCount);
+        model.StartBackgroundIndexerAtSignIn = true;
+        model.SaveSettings();
+        Assert.True(startup.FileSearchEnabled);
+        Assert.Equal(1, startup.FileSearchUpdateCount);
+        model.StartFileSearchAtSignIn = false;
+        Assert.False(startup.FileSearchEnabled);
+        Assert.False(settings.Current.StartFileSearchAtSignIn);
+        Assert.True(startup.IsEnabled);
+        Assert.True(settings.Current.StartBackgroundIndexerAtSignIn);
+    }
+
+    [Fact]
+    public async Task OpeningSettingsRespectsWindowsStartupChangesWithoutRegisteringAgain()
+    {
+        var settings = new FakeSettingsService();
+        settings.Current.StartFileSearchAtSignIn = true;
+        var startup = new FakeStartupRegistrationService();
+        var model = new ApplicationSettingsViewModel(settings, new StatusBarViewModel(), startup);
+        Assert.True(model.StartFileSearchAtSignIn);
+        await model.RefreshFileSearchStartupAsync();
+        Assert.False(model.StartFileSearchAtSignIn);
+        Assert.False(settings.Current.StartFileSearchAtSignIn);
+        startup.FileSearchEnabled = true;
+        await model.RefreshFileSearchStartupAsync();
+        Assert.True(model.StartFileSearchAtSignIn);
+        Assert.Equal(0, startup.FileSearchUpdateCount);
+    }
+
+    [Fact]
+    public void FailedFileSearchStartupChangesKeepTheCurrentSettingAndExplainTheFailure()
+    {
+        var settings = new FakeSettingsService();
+        var startup = new FakeStartupRegistrationService { ThrowOnEnable = true, ThrowOnDisable = true };
+        var model = new ApplicationSettingsViewModel(settings, new StatusBarViewModel(), startup);
+        model.StartFileSearchAtSignIn = true;
+        Assert.False(model.StartFileSearchAtSignIn);
+        Assert.False(settings.Current.StartFileSearchAtSignIn);
+        Assert.Contains("blocked", model.FileSearchStartupSummary);
+        startup.ThrowOnEnable = false;
+        model.StartFileSearchAtSignIn = true;
+        Assert.DoesNotContain("blocked", model.FileSearchStartupSummary);
+        model.StartFileSearchAtSignIn = false;
+        Assert.True(model.StartFileSearchAtSignIn);
+        Assert.True(settings.Current.StartFileSearchAtSignIn);
+        Assert.Contains("blocked", model.FileSearchStartupSummary);
+        Assert.True(model.CanChangeFileSearchStartup);
+    }
+
+    [Fact]
     public void KeepIndexUpdatedAfterCloseTogglePersistsWithoutStartupRegistration()
     {
         var settings = new FakeSettingsService();

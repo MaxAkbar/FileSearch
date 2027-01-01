@@ -169,7 +169,10 @@ internal static class LocationScopeSmoke
             quick.IncludeContentMatches = false; quick.SearchText = "alpha needle"; await WaitQuick(quick);
             Require(quick.Results.Any(file => file.FullPath == alpha), "Quick filename word matching did not find nonadjacent literal terms.");
             quick.SelectedResult = quick.Results.Single(file => file.FullPath == alpha);
+            var quickSelection = quick.SelectedResult;
             await quick.OpenFullSearchCommand.ExecuteAsync(null); await Settle();
+            Require(quickWindow.IsVisible && quick.SearchText == "alpha needle" && ReferenceEquals(quick.SelectedResult, quickSelection),
+                "Opening full search dismissed Quick Search or lost its selection.");
             Require(activationRequests == 1 && search.UseQuickSearchMatching && search.QueryText == "alpha needle" &&
                 search.SelectedLocationScope == LocationScopeKind.SelectedIndexedLocations && search.SelectedIndexedRoots.SequenceEqual([first]) &&
                 search.SelectedFile?.FullPath == alpha, "Quick handoff lost matching semantics, location scope or selected result.");
@@ -223,9 +226,8 @@ internal static class LocationScopeSmoke
             Require(!quick.OpenFullSearchCommand.CanExecute(null), "Entire machine metadata was silently mapped into a narrower full-search scope.");
             checks.Add(new { check = "unsupported-machine-handoff-explicit", explanation = quick.FullSearchHandoffSummary });
 
-            if (!quickWindow.IsVisible) quickWindow.Show();
+            Require(quickWindow.IsVisible, "Quick Search was dismissed by a full search handoff.");
             await Settle();
-            Require(quickWindow.IsVisible, "Quick Search did not reopen for the minimum-layout preview check.");
             quick.SearchText = ""; await Settle(); quick.SelectedScope = quick.ScopeOptions.Single(option => option.Value == QuickSearchScopeKind.SelectedIndexedLocations);
             search.SelectedIndexedRoots.Clear(); search.SelectedIndexedRoots.Add(first);
             quick.IncludeContentMatches = false; quick.SearchText = "alpha needle"; await WaitQuick(quick);

@@ -47,6 +47,8 @@ public partial class App : System.Windows.Application
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
         var startupOptions = AppStartupOptions.Parse(e.Args, Directory.Exists);
+        if (e.Args.Length == 0 && StartupRegistrationService.IsPackagedTrayActivation())
+            startupOptions = startupOptions with { StartInBackground = true, StartInTray = true };
         _singleInstance = new SingleInstanceCoordinator();
         if (!_singleInstance.IsPrimary)
         {
@@ -146,6 +148,14 @@ public partial class App : System.Windows.Application
         var quickWindow = _host.Services.GetRequiredService<QuickSearchWindow>();
         var quickViewModel = _host.Services.GetRequiredService<QuickSearchViewModel>();
         quickWindow.DataContext = quickViewModel;
+        AppWindowLifetime.BindTaskbarVisibility(viewModel.Settings, window, quickWindow);
+        // The global hotkey reuses this window after Alt+F4 or a taskbar close.
+        quickWindow.Closing += (_, args) =>
+        {
+            if (_explicitExitRequested) return;
+            args.Cancel = true;
+            quickWindow.DismissAndHide();
+        };
         window.QuickSearchMenuItem.Click += (_, _) => quickWindow.ShowFromHotkey();
         quickViewModel.RequestOpenMainWindow += (_, _) =>
         {
@@ -173,8 +183,7 @@ public partial class App : System.Windows.Application
         _singleInstance.StartServer(options => Dispatcher.Invoke(() => ActivateFromOptions(window, viewModel, options)));
 
         var backgroundIndexer = _host.Services.GetRequiredService<IBackgroundIndexerProcessService>();
-        if (startupOptions.StartInBackground && string.IsNullOrWhiteSpace(startupOptions.QueryText) &&
-            viewModel.Settings.StartBackgroundIndexerAtSignIn)
+        if (AppWindowLifetime.ShouldHandOffToIndexer(startupOptions, viewModel.Settings.StartBackgroundIndexerAtSignIn))
         {
             _ = StartBackgroundWorkerAndExitAsync(backgroundIndexer);
             return;

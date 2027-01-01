@@ -29,7 +29,11 @@ The current release provides **Windows x64** downloads. These packages include t
 
 You can start with a live folder search. Add frequently used folders to the index later through **Index → Manage indexed locations**.
 
-While FileSearch is running, press **Win+Shift+F** to open Quick Search. Find a file, open it, or choose **Open full search** to keep investigating. The hotkey is configurable in Settings.
+While FileSearch is running, press **Win+Shift+F** to open Quick Search or return to your current results. Quick Search stays open when you switch apps, open a file, or choose **Open full search**. Press **Esc** or click **Close** when you're done. The hotkey is configurable in Settings.
+
+To have Quick Search ready when you sign in, enable **Settings → General → Start FileSearch when Windows starts**. FileSearch starts in the system tray with the main window hidden.
+
+Turn off **Settings → General → Show FileSearch in the taskbar** to hide both taskbar buttons. Double-click the tray icon for FileSearch or right-click it and choose **Quick Search**.
 
 ## What can you do with it?
 

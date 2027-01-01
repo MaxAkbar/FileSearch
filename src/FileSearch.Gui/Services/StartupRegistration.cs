@@ -5,8 +5,17 @@ namespace FileSearch.Gui.Services;
 public static class StartupRegistration
 {
     public const string ValueName = "FileSearch";
+    public const string FileSearchValueName = "FileSearch.Gui";
+    public const string FileSearchTaskId = "FileSearchTray";
+    public const string TrayArgument = "--tray";
     public const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     public const string BackgroundArgument = "--background";
+
+    public static string BuildTrayStartupCommand(string executablePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(executablePath);
+        return $"{Quote(executablePath)} {TrayArgument}";
+    }
 
     public static string BuildBackgroundStartupCommand(string executablePath)
     {

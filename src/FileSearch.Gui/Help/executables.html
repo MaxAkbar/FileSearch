@@ -47,6 +47,7 @@
             <p>Launch FileSearch from the Start menu, Explorer integration, or by running the desktop executable from the install or portable folder.</p>
             <pre><code>.\FileSearch.Gui.exe
 .\FileSearch.Gui.exe "C:\Projects"
+.\FileSearch.Gui.exe --tray
 .\FileSearch.Gui.exe --background</code></pre>
             <div class="table-wrap">
                 <table>
@@ -66,13 +67,17 @@
                             <td>Opens FileSearch with <strong>Look in</strong> set to the folder when the folder exists.</td>
                         </tr>
                         <tr>
+                            <td><code>.\FileSearch.Gui.exe --tray</code></td>
+                            <td>Starts FileSearch in the system tray with Quick Search available, even when the separate background indexer is enabled.</td>
+                        </tr>
+                        <tr>
                             <td><code>.\FileSearch.Gui.exe --background</code></td>
                             <td>Starts FileSearch without showing the main window. When background indexing at sign-in is enabled, FileSearch starts the indexer and exits.</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
-            <p>If FileSearch is already running, launching the desktop executable activates the existing instance and applies any folder argument.</p>
+            <p>If FileSearch is already running, a normal launch brings the existing window forward and applies any folder argument. Launching with <code>--tray</code> alone leaves the window as it is.</p>
             <p>Rendering a PDF page may briefly start a disposable copy of the current FileSearch executable. This private helper reads the page and closes after rendering or cancellation. It does not open another search window or require PowerToys.</p>
 
             <h3>Open a Search from Another App</h3>

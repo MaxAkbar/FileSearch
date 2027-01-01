@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using FileSearch.Gui.Services;
 
 namespace FileSearch.Gui.Tests;
@@ -49,6 +50,35 @@ public sealed class ShellIntegrationRegistrationTests
     public void MenuText_IsStableExplorerLabel()
     {
         Assert.Equal("Search with FileSearch", ShellIntegrationRegistration.MenuText);
+    }
+
+    [Fact]
+    public void FileSearchStartupUsesItsOwnEntryAndQuotesTheTrayCommand()
+    {
+        const string executable = @"C:\Program Files\FileSearch\FileSearch.Gui.exe";
+        Assert.Equal(@"""C:\Program Files\FileSearch\FileSearch.Gui.exe"" --tray",
+            StartupRegistration.BuildTrayStartupCommand(executable));
+        Assert.NotEqual(StartupRegistration.ValueName, StartupRegistration.FileSearchValueName);
+    }
+
+    [Fact]
+    public void PackagedFileSearchStartupIsOptInAndUsesTheTrayCommand()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "FileSearch.slnx")))
+            root = root.Parent;
+        Assert.NotNull(root);
+
+        var manifest = XDocument.Load(Path.Combine(root.FullName, "packaging", "AppxManifest.template.xml"));
+        XNamespace uap5 = "http://schemas.microsoft.com/appx/manifest/uap/windows10/5";
+        XNamespace uap10 = "http://schemas.microsoft.com/appx/manifest/uap/windows10/10";
+        var extension = Assert.Single(manifest.Descendants(uap5 + "Extension"),
+            e => (string?)e.Attribute("Category") == "windows.startupTask");
+        Assert.Equal("FileSearch.Gui.exe", (string?)extension.Attribute("Executable"));
+        Assert.Equal(StartupRegistration.TrayArgument, (string?)extension.Attribute(uap10 + "Parameters"));
+        var task = Assert.Single(extension.Elements(uap5 + "StartupTask"));
+        Assert.Equal(StartupRegistration.FileSearchTaskId, (string?)task.Attribute("TaskId"));
+        Assert.Equal("false", (string?)task.Attribute("Enabled"));
     }
 
     [Fact]

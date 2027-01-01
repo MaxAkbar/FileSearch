@@ -23,11 +23,8 @@
         MinWidth="640"
         MinHeight="420"
         ResizeMode="CanResize"
-        ShowInTaskbar="False"
-        Topmost="True"
         WindowStartupLocation="Manual"
         WindowStyle="None"
-        Deactivated="OnDeactivated"
         PreviewKeyDown="OnWindowPreviewKeyDown">
 
     <Window.Resources>

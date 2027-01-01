@@ -194,8 +194,7 @@ public sealed class QuickSearchViewModelTests
 
         RunWithPump((pump, vm, settings) =>
         {
-            var hideRequests = 0;
-            vm.RequestHide += (_, _) => hideRequests++;
+            vm.PrepareForShow();
             var result = new FileResultViewModel(file, new FakeFileLauncher());
             result.AddHit(new Hit(file, 1, "needle", Array.Empty<MatchSpan>()));
             vm.SelectedResult = result;
@@ -205,7 +204,9 @@ public sealed class QuickSearchViewModelTests
 
             Assert.Equal(file, Assert.Single(settings.Current.QuickSearchPinnedPaths));
             Assert.True(result.IsPinned);
-            Assert.Equal(1, hideRequests);
+            Assert.Same(result, vm.SelectedResult);
+            Assert.True(vm.IsPreviewVisible);
+            Assert.Equal("Pinned result.", vm.StatusText);
         });
     }
 
@@ -217,8 +218,6 @@ public sealed class QuickSearchViewModelTests
 
         RunWithPump((pump, vm, settings) =>
         {
-            var hideRequests = 0;
-            vm.RequestHide += (_, _) => hideRequests++;
             settings.Current.QuickSearchPinnedPaths.Add(file);
 
             vm.PrepareForShow();
@@ -231,7 +230,7 @@ public sealed class QuickSearchViewModelTests
             Assert.Empty(settings.Current.QuickSearchPinnedPaths);
             Assert.Empty(vm.Results);
             Assert.Equal("Unpinned result.", vm.StatusText);
-            Assert.Equal(0, hideRequests);
+            Assert.True(vm.IsPreviewVisible);
         });
     }
 
