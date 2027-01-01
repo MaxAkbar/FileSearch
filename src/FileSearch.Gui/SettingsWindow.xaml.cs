@@ -13,6 +13,11 @@ public partial class SettingsWindow : Window
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 
+    private void OnResetWidthsClick(object sender, RoutedEventArgs e)
+    {
+        if (Owner is MainWindow main) main.ResetPaneWidths();
+    }
+
     private void OnLicenseNavigate(object sender, RequestNavigateEventArgs e)
     {
         Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });

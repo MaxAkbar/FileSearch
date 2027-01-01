@@ -49,6 +49,8 @@ public sealed partial class SearchViewModel
     public bool IsFolderLocationScope => SelectedLocationScope == LocationScopeKind.SelectedFolder;
     public bool IsSelectedIndexedScope => SelectedLocationScope == LocationScopeKind.SelectedIndexedLocations;
     public string LocationSelectionSummary => $"{SelectedIndexedRoots.Count:n0} selected";
+    public string IndexedScopeLabel => !IsSelectedIndexedScope ? "All indexed locations"
+        : SelectedIndexedRoots.Count == 1 ? "1 selected indexed location" : $"{SelectedIndexedRoots.Count:n0} selected indexed locations";
     public string LocationScopeNotice => _locationRunNotice.Length > 0 ? _locationRunNotice : GetLocationScopeNotice(SelectedLocationScope);
     public string HandoffFailureText { get; private set; } = "";
 
@@ -140,7 +142,7 @@ public sealed partial class SearchViewModel
             return "No indexed locations selected. Choose locations or select All indexed locations.";
         int removed = SelectedIndexedRoots.Count(root => !_registeredLocationRoots.Contains(root, StringComparer.OrdinalIgnoreCase));
         return (scope == LocationScopeKind.SelectedIndexedLocations && removed > 0 ? $"{removed:n0} selected location(s) are no longer indexed and will be skipped. " : "") +
-            "The folder above is unused in this scope. Offline or inaccessible locations are reported when searching.";
+            "Offline or inaccessible locations are reported when searching.";
     }
 
     partial void OnSelectedLocationScopeChanged(LocationScopeKind value)
@@ -154,6 +156,7 @@ public sealed partial class SearchViewModel
     {
         _locationRunNotice = "";
         OnPropertyChanged(nameof(IsFolderLocationScope)); OnPropertyChanged(nameof(IsSelectedIndexedScope));
+        OnPropertyChanged(nameof(IndexedScopeLabel));
         OnPropertyChanged(nameof(LocationSelectionSummary)); OnPropertyChanged(nameof(LocationScopeNotice));
         NotifySearchGuidanceChanged();
     }

@@ -230,6 +230,7 @@ public sealed class Searcher : ISearcher
         CancellationToken token)
     {
         int hitsForFile = 0;
+        (long? SizeBytes, DateTime? ModifiedUtc) metadata = default;
         var hitsForMessage = 0;
         string? currentMessage = null;
         var highlightBuffer = new List<MatchSpan>(4);
@@ -258,11 +259,16 @@ public sealed class Searcher : ISearcher
             if (!matched)
                 continue;
 
+            // Capture once while searching so even off-screen results can be
+            // checked for changes at Apply without reopening them for preview.
+            if (hitsForFile == 0) metadata = TryReadMetadata(path, isDirectory: false);
             var hit = new Hit(
                 path,
                 line.Number,
                 line.Content,
                 highlightBuffer.ToArray(),
+                SizeBytes: metadata.SizeBytes,
+                ModifiedUtc: metadata.ModifiedUtc,
                 Anchor: line.Anchor);
 
             await writer.WriteAsync(hit, token).ConfigureAwait(false);

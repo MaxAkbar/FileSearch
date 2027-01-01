@@ -5,800 +5,431 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:ui="http://schemas.modernwpf.com/2019"
         xmlns:vm="clr-namespace:FileSearch.Gui.ViewModels"
+        xmlns:conv="clr-namespace:FileSearch.Gui.Converters"
+        xmlns:services="clr-namespace:FileSearch.Gui.Services"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:ApplicationSettingsViewModel}"
         ui:WindowHelper.UseModernWindowStyle="True"
+        ui:WindowTitleBar.ExtendsContentIntoTitleBar="True"
+        ui:WindowTitleBar.Foreground="{DynamicResource Atlas.InkBrush}"
         Icon="Assets/FileSearch.ico"
-        Background="{DynamicResource Atlas.PaperBrush}"
+        Background="{DynamicResource Atlas.SurfaceBrush}"
         Foreground="{DynamicResource Atlas.InkBrush}"
-        FontFamily="{DynamicResource Atlas.SansFont}"
-        TextOptions.TextFormattingMode="Display"
-        TextOptions.TextRenderingMode="ClearType"
-        Title="Settings"
-        Width="620"
-        Height="760"
-        MinWidth="560"
-        MinHeight="520"
-        ResizeMode="CanResize"
-        WindowStartupLocation="CenterOwner">
+        FontFamily="{DynamicResource Atlas.SansFont}" FontSize="13"
+        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType"
+        Title="Settings" Width="860" Height="760" MinWidth="560" MinHeight="520"
+        ResizeMode="CanResize" WindowStartupLocation="CenterOwner">
 
     <Window.Resources>
+        <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility"/>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource Atlas.InkBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,18,0,4"/>
+        </Style>
+        <Style x:Key="Summary" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Atlas.Ink3Brush}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,3,0,0"/>
+        </Style>
+        <Style x:Key="Action" TargetType="Button" BasedOn="{StaticResource ToolbarButtonStyle}">
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="Padding" Value="9,5,6,5"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{DynamicResource Atlas.InkBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource Atlas.SurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Atlas.Line2Brush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="Switch" TargetType="CheckBox">
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Track" Width="42" Height="24" CornerRadius="12" Padding="3"
+                                Background="{DynamicResource Atlas.Ink3Brush}">
+                            <Ellipse x:Name="Thumb" Width="18" Height="18" Fill="White" HorizontalAlignment="Left"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource Atlas.AccentBrush}"/>
+                                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Track" Property="Opacity" Value="0.85"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Each row uses Header for the setting name, Tag for its live summary and Content for its editor. -->
+        <Style TargetType="HeaderedContentControl">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="HeaderedContentControl">
+                        <Border Padding="0,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Atlas.LineBrush}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="0.82*" MaxWidth="240"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,18,0">
+                                    <TextBlock Text="{TemplateBinding Header}" FontSize="13.5" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource Atlas.InkBrush}"/>
+                                    <TextBlock Text="{TemplateBinding Tag}" Style="{StaticResource Summary}"/>
+                                </StackPanel>
+                                <ContentPresenter Grid.Column="1" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="NamedOption">
+            <TextBlock Text="{Binding DisplayName}" TextWrapping="Wrap"/>
+        </DataTemplate>
+        <DataTemplate x:Key="ShortcutRow">
+            <HeaderedContentControl Header="{Binding DisplayName}" Tag="{Binding Description}">
+                <ComboBox ItemsSource="{Binding ShortcutOptions}" SelectedItem="{Binding SelectedShortcut, Mode=TwoWay}"
+                          ItemTemplate="{StaticResource NamedOption}" AutomationProperties.Name="{Binding DisplayName}"/>
+            </HeaderedContentControl>
+        </DataTemplate>
+
+        <Style x:Key="Category" TargetType="TabItem">
+            <Setter Property="Foreground" Value="{DynamicResource Atlas.InkBrush}"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Surface" Padding="11,6" MinHeight="36" CornerRadius="8"
+                                Background="Transparent" Margin="0,1">
+                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"
+                                              TextElement.FontWeight="{TemplateBinding FontWeight}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Atlas.HoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Atlas.SelBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Atlas.Accent2Brush}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
-    <DockPanel Style="{StaticResource AppRootStyle}">
-        <Border DockPanel.Dock="Top"
-                Background="{DynamicResource Atlas.PaperBrush}"
-                BorderBrush="{DynamicResource Atlas.LineBrush}"
-                BorderThickness="0,0,0,1"
-                Padding="18,11">
-            <TextBlock Text="Settings" Style="{StaticResource CtxTitleStyle}"/>
+
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="20,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Atlas.LineBrush}">
+            <TextBlock Text="Settings" FontWeight="SemiBold" FontSize="17"/>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Padding="20,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Atlas.LineBrush}">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Reset page size and profile" Command="{Binding ResetNavigationDefaultsCommand}"
+                        Style="{StaticResource Action}" Margin="0,0,8,0"
+                        ToolTip="Restore the default sidebar page size and indexer resource profile."/>
+                <Button x:Name="Done" Content="Done" Click="OnCloseClick" IsDefault="True" IsCancel="True"
+                        Style="{StaticResource PrimaryButtonStyle}" Height="34" MinWidth="72" Padding="15,0" FontSize="13"/>
+            </StackPanel>
         </Border>
 
-        <Grid Margin="{DynamicResource AppDensity.WindowContentMargin}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-
-            <ScrollViewer VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled">
-            <Border Background="{DynamicResource Atlas.SurfaceBrush}"
-                    BorderBrush="{DynamicResource Atlas.LineBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="{DynamicResource AppDensity.SettingsSurfacePadding}"
-                    Margin="0,0,8,0">
-                <StackPanel>
-                    <TextBlock Text="NAVIGATION" Style="{StaticResource SectionHeaderStyle}"/>
-                    <Grid Margin="0,8,0,0">
+        <TabControl x:Name="Categories" TabStripPlacement="Left" ItemContainerStyle="{StaticResource Category}"
+                    SelectedIndex="0" AutomationProperties.Name="Settings categories"
+                    Foreground="{DynamicResource Atlas.InkBrush}" FontSize="13">
+            <TabControl.Template>
+                <ControlTemplate TargetType="TabControl">
+                    <Grid>
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="0.32*" MinWidth="144" MaxWidth="210"/>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Sidebar page size"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding SidebarPageSizeSummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <ComboBox Grid.Column="1"
-                                  ItemsSource="{Binding SidebarPageSizeOptions}"
-                                  SelectedItem="{Binding SidebarPageSize, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  MinWidth="110"
-                                  VerticalAlignment="Center"/>
+                        <Border Background="{DynamicResource Atlas.PaperBrush}" BorderThickness="0,0,1,0"
+                                BorderBrush="{DynamicResource Atlas.LineBrush}" Padding="10,11">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                                <StackPanel IsItemsHost="True" KeyboardNavigation.TabNavigation="Once"
+                                            KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                            </ScrollViewer>
+                        </Border>
+                        <DockPanel Grid.Column="1" Background="{DynamicResource Atlas.SurfaceBrush}">
+                            <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedItem.Header, RelativeSource={RelativeSource TemplatedParent}}"
+                                       FontSize="16" FontWeight="SemiBold" Margin="20,17,20,4"/>
+                            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"
+                                              TextElement.FontWeight="Normal" TextElement.Foreground="{DynamicResource Atlas.InkBrush}"/>
+                        </DockPanel>
                     </Grid>
+                </ControlTemplate>
+            </TabControl.Template>
+            <TabControl.Resources>
+                <Style x:Key="Page" TargetType="ScrollViewer">
+                    <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+                    <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+                    <Setter Property="Focusable" Value="False"/>
+                    <Setter Property="Padding" Value="20,0,20,18"/>
+                </Style>
+            </TabControl.Resources>
 
-                    <Border Height="1"
-                            Background="{DynamicResource Atlas.LineBrush}"
-                            Margin="0,18"/>
-
-                    <TextBlock Text="QUICK SEARCH" Style="{StaticResource SectionHeaderStyle}"/>
-                    <Grid Margin="0,8,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Global hotkey"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding QuickSearchHotkeySummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <ComboBox Grid.Column="1"
-                                  ItemsSource="{Binding QuickSearchHotkeyOptions}"
-                                  SelectedItem="{Binding QuickSearchHotkey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  DisplayMemberPath="DisplayName"
-                                  MinWidth="150"
-                                  VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Default scope"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding QuickSearchScopeSummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <ComboBox Grid.Column="1"
-                                  ItemsSource="{Binding QuickSearchScopeOptions}"
-                                  SelectedItem="{Binding QuickSearchDefaultScope, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  DisplayMemberPath="DisplayName"
-                                  MinWidth="210"
-                                  VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Remember last scope"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="When enabled, the quick window opens with the last scope selected there."
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <CheckBox Grid.Column="1"
-                                  IsChecked="{Binding QuickSearchRememberLastScope, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Include indexed content"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding QuickSearchContentSummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <CheckBox Grid.Column="1"
-                                  IsChecked="{Binding QuickSearchIncludeContent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Selected indexed locations"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="Used when the quick window scope is set to selected indexed locations."
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <Button Grid.Column="1"
-                                Command="{Binding RefreshQuickIndexedLocationsCommand}"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Height="{DynamicResource AppDensity.DialogButtonHeight}"
-                                MinWidth="84"
-                                VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal">
-                                <ui:FontIcon Glyph="&#xE72C;" FontSize="12" Margin="0,0,7,0"/>
-                                <TextBlock Text="Refresh"/>
-                            </StackPanel>
-                        </Button>
-                    </Grid>
-
-                    <Border BorderBrush="{DynamicResource Atlas.LineBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Background="{DynamicResource Atlas.Surface2Brush}"
-                            Padding="10"
-                            Margin="0,10,0,0"
-                            MaxHeight="130">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <ItemsControl ItemsSource="{Binding QuickIndexedLocationSelections}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                  Margin="0,3">
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding DisplayName}" Style="{StaticResource FieldLabelStyle}" Margin="0"/>
-                                                <TextBlock Text="{Binding Summary}" Style="{StaticResource ResultPathStyle}"/>
-                                            </StackPanel>
-                                        </CheckBox>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </Border>
-
-                    <TextBlock Text="Quick window shortcuts"
-                               Style="{StaticResource FieldLabelStyle}"
-                               Margin="0,16,0,0"/>
-                    <ItemsControl ItemsSource="{Binding QuickSearchShortcutBindings}"
-                                  Margin="0,8,0,0">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,0,0,12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-
-                                    <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                                        <TextBlock Text="{Binding DisplayName}"
-                                                   Style="{StaticResource FieldLabelStyle}"/>
-                                        <TextBlock Text="{Binding Description}"
-                                                   Style="{StaticResource MutedValueStyle}"
-                                                   TextWrapping="Wrap"
-                                                   Margin="0,4,0,0"/>
-                                    </StackPanel>
-
-                                    <ComboBox Grid.Column="1"
-                                              ItemsSource="{Binding ShortcutOptions}"
-                                              SelectedItem="{Binding SelectedShortcut, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                              DisplayMemberPath="DisplayName"
-                                              MinWidth="150"
-                                              VerticalAlignment="Center"/>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <Button Command="{Binding ResetQuickSearchShortcutDefaultsCommand}"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Height="{DynamicResource AppDensity.DialogButtonHeight}"
-                            MinWidth="172"
-                            HorizontalAlignment="Left"
-                            Margin="0,2,0,0">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:FontIcon Glyph="&#xE72C;" FontSize="12" Margin="0,0,7,0"/>
-                            <TextBlock Text="Reset Quick shortcuts"/>
-                        </StackPanel>
-                    </Button>
-
-                    <Border Height="1"
-                            Background="{DynamicResource Atlas.LineBrush}"
-                            Margin="0,18"/>
-
-                    <TextBlock Text="OCR" Style="{StaticResource SectionHeaderStyle}"/>
-                    <Grid Margin="0,8,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="OCR language"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding OcrLanguageSummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <TextBox Grid.Column="1"
-                                 Text="{Binding OcrLanguageTag, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                 MinWidth="130"
-                                 VerticalAlignment="Center"
-                                 ui:ControlHelper.PlaceholderText="Windows default"/>
-                    </Grid>
-
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Scanned PDF page limit"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding OcrMaxPdfPagesSummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <ComboBox Grid.Column="1"
-                                  ItemsSource="{Binding OcrMaxPdfPageOptions}"
-                                  SelectedItem="{Binding OcrMaxPdfPages, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  MinWidth="110"
-                                  VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <Border Height="1"
-                            Background="{DynamicResource Atlas.LineBrush}"
-                            Margin="0,18"/>
-
-                    <TextBlock Text="SMART SEARCH" Style="{StaticResource SectionHeaderStyle}"/>
-                    <Grid Margin="0,8,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Local embedding model"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding SemanticModelSummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <ComboBox Grid.Column="1"
-                                  ItemsSource="{Binding SemanticModelPackOptions}"
-                                  SelectedItem="{Binding SemanticModelPack, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  DisplayMemberPath="DisplayName"
-                                  MinWidth="230"
-                                  VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Model folder"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding SemanticModelPacksDirectory}"
-                                       Style="{StaticResource ResultPathStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <TextBox Grid.Column="1"
-                                 Text="{Binding SemanticModelPacksDirectory, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                 MinWidth="230"
-                                 VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Local reranker"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding LocalRerankerSummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <CheckBox Grid.Column="1"
-                                  IsChecked="{Binding EnableLocalReranker, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <CheckBox IsChecked="{Binding AcceptSemanticModelLicense}"
-                              Visibility="{Binding RequiresSemanticModelLicense, Converter={StaticResource BoolToVisibility}}"
-                              Margin="0,14,0,0">
-                        <TextBlock TextWrapping="Wrap">
-                            I agree to the
-                            <Hyperlink NavigateUri="https://ai.google.dev/gemma/terms" RequestNavigate="OnLicenseNavigate">Gemma Terms of Use</Hyperlink>,
-                            including its
-                            <Hyperlink NavigateUri="https://ai.google.dev/gemma/prohibited_use_policy" RequestNavigate="OnLicenseNavigate">Prohibited Use Policy</Hyperlink>.
-                        </TextBlock>
-                    </CheckBox>
-                    <StackPanel Orientation="Horizontal"
-                                HorizontalAlignment="Left"
-                                Margin="0,14,0,0">
-                        <Button Command="{Binding InstallSemanticModelCommand}"
-                                IsEnabled="{Binding CanInstallSemanticModel}"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Height="{DynamicResource AppDensity.DialogButtonHeight}"
-                                MinWidth="120"
-                                Margin="0,0,8,0">
-                            <StackPanel Orientation="Horizontal">
-                                <ui:FontIcon Glyph="&#xE896;" FontSize="12" Margin="0,0,7,0"/>
-                                <TextBlock Text="Install model"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Command="{Binding RefreshSemanticModelsCommand}"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Height="{DynamicResource AppDensity.DialogButtonHeight}"
-                                MinWidth="96">
-                            <StackPanel Orientation="Horizontal">
-                                <ui:FontIcon Glyph="&#xE72C;" FontSize="12" Margin="0,0,7,0"/>
-                                <TextBlock Text="Refresh"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Command="{Binding InstallSemanticModelCancelCommand}"
-                                Content="Cancel download" Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0"/>
+            <TabItem Header="General">
+                <ScrollViewer Style="{StaticResource Page}">
+                    <StackPanel>
+                        <HeaderedContentControl Header="Sidebar page size" Tag="{Binding SidebarPageSizeSummary}">
+                            <ComboBox ItemsSource="{Binding SidebarPageSizeOptions}" SelectedItem="{Binding SidebarPageSize, Mode=TwoWay}"
+                                      AutomationProperties.Name="Sidebar page size"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Header="Pane widths" Tag="Restore the default widths of the sidebar and file preview.">
+                            <Button Content="Reset widths" Style="{StaticResource Action}" HorizontalAlignment="Right" Click="OnResetWidthsClick"/>
+                        </HeaderedContentControl>
                     </StackPanel>
+                </ScrollViewer>
+            </TabItem>
 
-                    <Border Height="1"
-                            Background="{DynamicResource Atlas.LineBrush}"
-                            Margin="0,18"/>
+            <TabItem Header="Appearance">
+                <ScrollViewer Style="{StaticResource Page}">
+                    <StackPanel>
+                        <HeaderedContentControl Header="Theme" Tag="Also available in the View menu.">
+                            <ComboBox SelectedValue="{Binding SelectedTheme, Mode=TwoWay}" SelectedValuePath="Tag" AutomationProperties.Name="Theme">
+                                <ComboBoxItem Tag="{x:Static services:AppTheme.Light}" Content="Atlas (light)"/>
+                                <ComboBoxItem Tag="{x:Static services:AppTheme.Dark}" Content="Dark"/>
+                                <ComboBoxItem Tag="{x:Static services:AppTheme.VisualStudio}" Content="Visual Studio"/>
+                                <ComboBoxItem Tag="{x:Static services:AppTheme.System}" Content="System"/>
+                            </ComboBox>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Header="Custom JSON theme" Tag="{Binding CustomThemeSummary}">
+                            <StackPanel>
+                                <ComboBox ItemsSource="{Binding CustomThemes}" SelectedItem="{Binding SelectedCustomTheme, Mode=TwoWay}"
+                                          Visibility="{Binding HasCustomThemes, Converter={StaticResource BoolToVisibility}}"
+                                          ItemTemplate="{StaticResource NamedOption}"
+                                          ToolTip="{Binding SelectedCustomTheme.Path}" AutomationProperties.Name="Custom JSON theme"/>
+                                <TextBlock Text="No custom themes found" Style="{StaticResource Summary}" HorizontalAlignment="Right"
+                                           Visibility="{Binding HasCustomThemes, Converter={StaticResource InverseBoolToVisibility}}"/>
+                                <WrapPanel HorizontalAlignment="Right" Margin="0,4,0,0">
+                                    <Button Content="Refresh" Command="{Binding RefreshCustomThemesCommand}" Style="{StaticResource Action}" Margin="0,4,6,0"/>
+                                    <Button Content="Built-in" Command="{Binding UseBuiltInThemeCommand}" Style="{StaticResource Action}" Margin="0,4,0,0"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </HeaderedContentControl>
+                        <TextBlock Style="{StaticResource Summary}" Margin="0,9,0,0">
+                            <Run FontWeight="SemiBold" Text="Theme folder  "/><Run Text="{Binding CustomThemeFolderPath, Mode=OneWay}"/>
+                        </TextBlock>
+                        <HeaderedContentControl Header="Layout style" Tag="{Binding StyleSummary}">
+                            <ComboBox ItemsSource="{Binding StyleOptions}" SelectedItem="{Binding SelectedStyle, Mode=TwoWay}"
+                                      ItemTemplate="{StaticResource NamedOption}" AutomationProperties.Name="Layout style"/>
+                        </HeaderedContentControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
 
-                    <TextBlock Text="MAIN WINDOW SHORTCUTS" Style="{StaticResource SectionHeaderStyle}"/>
-                    <ItemsControl ItemsSource="{Binding ShortcutBindings}"
-                                  Margin="0,8,0,0">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,0,0,12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-
-                                    <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                                        <TextBlock Text="{Binding DisplayName}"
-                                                   Style="{StaticResource FieldLabelStyle}"/>
-                                        <TextBlock Text="{Binding Description}"
-                                                   Style="{StaticResource MutedValueStyle}"
-                                                   TextWrapping="Wrap"
-                                                   Margin="0,4,0,0"/>
-                                    </StackPanel>
-
-                                    <ComboBox Grid.Column="1"
-                                              ItemsSource="{Binding ShortcutOptions}"
-                                              SelectedItem="{Binding SelectedShortcut, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                              DisplayMemberPath="DisplayName"
-                                              MinWidth="180"
-                                              VerticalAlignment="Center"/>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <Button Command="{Binding ResetShortcutDefaultsCommand}"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Height="{DynamicResource AppDensity.DialogButtonHeight}"
-                            MinWidth="132"
-                            HorizontalAlignment="Left"
-                            Margin="0,2,0,0">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:FontIcon Glyph="&#xE72C;" FontSize="12" Margin="0,0,7,0"/>
-                            <TextBlock Text="Reset shortcuts"/>
-                        </StackPanel>
-                    </Button>
-
-                    <Border Height="1"
-                            Background="{DynamicResource Atlas.LineBrush}"
-                            Margin="0,18"/>
-
-                    <TextBlock Text="THEMES" Style="{StaticResource SectionHeaderStyle}"/>
-                    <Grid Margin="0,8,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Custom JSON theme"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding CustomThemeSummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                            <TextBlock Text="{Binding CustomThemeFolderPath}"
-                                       Style="{StaticResource ResultPathStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,5,0,0"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="1"
-                                    Orientation="Horizontal"
-                                    VerticalAlignment="Center">
-                            <ComboBox ItemsSource="{Binding CustomThemes}"
-                                      SelectedItem="{Binding SelectedCustomTheme, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                      DisplayMemberPath="DisplayName"
-                                      MinWidth="190"
-                                      Margin="0,0,8,0"/>
-                            <Button Command="{Binding RefreshCustomThemesCommand}"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    Height="{DynamicResource AppDensity.DialogButtonHeight}"
-                                    MinWidth="84"
-                                    Margin="0,0,8,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <ui:FontIcon Glyph="&#xE72C;" FontSize="12" Margin="0,0,7,0"/>
-                                    <TextBlock Text="Refresh"/>
-                                </StackPanel>
-                            </Button>
-                            <Button Command="{Binding UseBuiltInThemeCommand}"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    Height="{DynamicResource AppDensity.DialogButtonHeight}"
-                                    MinWidth="96">
-                                <StackPanel Orientation="Horizontal">
-                                    <ui:FontIcon Glyph="&#xE790;" FontSize="12" Margin="0,0,7,0"/>
-                                    <TextBlock Text="Built-in"/>
-                                </StackPanel>
-                            </Button>
-                        </StackPanel>
-                    </Grid>
-
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Layout style"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding StyleSummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <ComboBox Grid.Column="1"
-                                  ItemsSource="{Binding StyleOptions}"
-                                  SelectedItem="{Binding SelectedStyle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  DisplayMemberPath="DisplayName"
-                                  MinWidth="150"
-                                  VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <Border Height="1"
-                            Background="{DynamicResource Atlas.LineBrush}"
-                            Margin="0,18"/>
-
-                    <TextBlock Text="INDEXING" Style="{StaticResource SectionHeaderStyle}"/>
-                    <Grid Margin="0,8,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Indexer resource use"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding IndexerResourceProfileSummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <ComboBox Grid.Column="1"
-                                  ItemsSource="{Binding IndexerResourceProfileOptions}"
-                                  SelectedItem="{Binding IndexerResourceProfile, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  MinWidth="130"
-                                  VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Pause indexing on battery"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding PauseIndexingOnBatterySummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <CheckBox Grid.Column="1"
-                                  IsChecked="{Binding PauseIndexingOnBattery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Index only when idle"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding IndexOnlyWhenIdleSummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <CheckBox Grid.Column="1"
-                                  IsChecked="{Binding IndexOnlyWhenIdle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="CPU limit"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding IndexerCpuLimitSummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <ComboBox Grid.Column="1"
-                                  ItemsSource="{Binding IndexerCpuLimitOptions}"
-                                  SelectedItem="{Binding IndexerCpuLimitPercent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  MinWidth="90"
-                                  VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Disk I/O delay"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding IndexerDiskPauseSummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <ComboBox Grid.Column="1"
-                                  ItemsSource="{Binding IndexerDiskPauseOptions}"
-                                  SelectedItem="{Binding IndexerDiskPauseMilliseconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  MinWidth="90"
-                                  VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <Border Height="1"
-                            Background="{DynamicResource Atlas.LineBrush}"
-                            Margin="0,18"/>
-
-                    <TextBlock Text="DRIVE FILE-NAME INDEX" Style="{StaticResource SectionHeaderStyle}"/>
-                    <TextBlock Text="Index every file and folder name on a drive. Quick Search's Entire machine scope and name searches with Use index on then answer instantly, and the NTFS change journal keeps the index current."
-                               Style="{StaticResource MutedValueStyle}"
-                               TextWrapping="Wrap"
-                               Margin="0,8,0,0"/>
-
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Use fast administrator scan"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding DriveNameIndex.ScanMethodSummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <CheckBox Grid.Column="1"
-                                  IsChecked="{Binding DriveNameIndex.UseAdministratorScan, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <Border BorderBrush="{DynamicResource Atlas.LineBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Background="{DynamicResource Atlas.Surface2Brush}"
-                            Padding="10"
-                            Margin="0,10,0,0">
-                        <ItemsControl ItemsSource="{Binding DriveNameIndex.Drives}">
+            <TabItem Header="Quick Search">
+                <ScrollViewer Style="{StaticResource Page}">
+                    <StackPanel>
+                        <HeaderedContentControl Header="Global hotkey" Tag="{Binding QuickSearchHotkeySummary}">
+                            <ComboBox ItemsSource="{Binding QuickSearchHotkeyOptions}" SelectedItem="{Binding QuickSearchHotkey, Mode=TwoWay}"
+                                      ItemTemplate="{StaticResource NamedOption}" AutomationProperties.Name="Global hotkey"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Header="Default scope" Tag="{Binding QuickSearchScopeSummary}">
+                            <ComboBox ItemsSource="{Binding QuickSearchScopeOptions}" SelectedItem="{Binding QuickSearchDefaultScope, Mode=TwoWay}"
+                                      ItemTemplate="{StaticResource NamedOption}" ToolTip="{Binding QuickSearchDefaultScope.DisplayName}"
+                                      AutomationProperties.Name="Default scope"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Header="Remember last scope" Tag="Open Quick Search with the last scope you used there.">
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding QuickSearchRememberLastScope}" AutomationProperties.Name="Remember last scope"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Header="Include indexed content" Tag="{Binding QuickSearchContentSummary}">
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding QuickSearchIncludeContent}" AutomationProperties.Name="Include indexed content"/>
+                        </HeaderedContentControl>
+                        <DockPanel Margin="0,14,0,6">
+                            <Button DockPanel.Dock="Right" Command="{Binding RefreshQuickIndexedLocationsCommand}" Content="Refresh" Style="{StaticResource Action}"/>
+                            <TextBlock Text="Selected indexed locations" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" Margin="0"/>
+                        </DockPanel>
+                        <TextBlock Text="Used when the Quick Search scope is set to selected indexed locations." Style="{StaticResource Summary}" Margin="0,0,0,7"/>
+                        <TextBlock Text="No indexed locations configured." Style="{StaticResource Summary}"
+                                   Visibility="{Binding HasQuickIndexedLocations, Converter={StaticResource InverseBoolToVisibility}}"/>
+                        <ItemsControl ItemsSource="{Binding QuickIndexedLocationSelections}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Margin="0,3">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-
-                                        <CheckBox Grid.Column="0"
-                                                  IsChecked="{Binding IsIndexed, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                  IsEnabled="{Binding CanChange}"
-                                                  AutomationProperties.Name="{Binding Label}">
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding Label}" Style="{StaticResource FieldLabelStyle}" Margin="0"/>
-                                                <TextBlock Text="{Binding StatusText}"
-                                                           Style="{StaticResource ResultPathStyle}"
-                                                           TextWrapping="Wrap"/>
-                                            </StackPanel>
-                                        </CheckBox>
-
-                                        <Button Grid.Column="1"
-                                                Command="{Binding RebuildCommand}"
-                                                IsEnabled="{Binding CanRebuild}"
-                                                Style="{StaticResource SecondaryButtonStyle}"
-                                                Height="{DynamicResource AppDensity.DialogButtonHeight}"
-                                                MinWidth="84"
-                                                Margin="12,0,0,0"
-                                                VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal">
-                                                <ui:FontIcon Glyph="&#xE72C;" FontSize="12" Margin="0,0,7,0"/>
-                                                <TextBlock Text="Rebuild"/>
-                                            </StackPanel>
-                                        </Button>
-                                    </Grid>
+                                    <CheckBox IsChecked="{Binding IsSelected}" Margin="0,3" HorizontalContentAlignment="Stretch"
+                                              AutomationProperties.Name="{Binding DisplayName}" ToolTip="{Binding Summary}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding DisplayName}" TextWrapping="Wrap" Foreground="{DynamicResource Atlas.InkBrush}"/>
+                                            <TextBlock Text="{Binding Summary}" Style="{StaticResource Summary}"/>
+                                        </StackPanel>
+                                    </CheckBox>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </Border>
-
-                    <Border Height="1"
-                            Background="{DynamicResource Atlas.LineBrush}"
-                            Margin="0,18"/>
-
-                    <TextBlock Text="BACKGROUND" Style="{StaticResource SectionHeaderStyle}"/>
-                    <Grid Margin="0,8,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Keep index updated after closing window"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding KeepIndexUpdatedAfterCloseSummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <CheckBox Grid.Column="1"
-                                  IsChecked="{Binding KeepIndexUpdatedAfterClose, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Margin="0,0,20,0">
-                            <TextBlock Text="Start background indexer when Windows starts"
-                                       Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBlock Text="{Binding StartBackgroundIndexerAtSignInSummary}"
-                                       Style="{StaticResource MutedValueStyle}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-
-                        <CheckBox Grid.Column="1"
-                                  IsChecked="{Binding StartBackgroundIndexerAtSignIn, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  VerticalAlignment="Center"/>
-                    </Grid>
-                </StackPanel>
-            </Border>
-            </ScrollViewer>
-
-            <StackPanel Grid.Row="1"
-                        Orientation="Horizontal"
-                        HorizontalAlignment="Right"
-                        Margin="0,16,0,0">
-                <Button Command="{Binding ResetNavigationDefaultsCommand}"
-                        Style="{StaticResource SecondaryButtonStyle}"
-                        Height="{DynamicResource AppDensity.DialogButtonHeight}"
-                        MinWidth="128"
-                        Margin="0,0,8,0">
-                    <StackPanel Orientation="Horizontal">
-                        <ui:FontIcon Glyph="&#xE72C;" FontSize="12" Margin="0,0,7,0"/>
-                        <TextBlock Text="Reset"/>
+                        <TextBlock Text="Quick Search shortcuts" Style="{StaticResource SectionTitle}"/>
+                        <ItemsControl ItemsSource="{Binding QuickSearchShortcutBindings}" ItemTemplate="{StaticResource ShortcutRow}"/>
+                        <Button Content="Reset Quick shortcuts" Command="{Binding ResetQuickSearchShortcutDefaultsCommand}"
+                                Style="{StaticResource Action}" Margin="0,12,0,0" HorizontalAlignment="Right"/>
                     </StackPanel>
-                </Button>
-                <Button Click="OnCloseClick"
-                        IsDefault="True"
-                        IsCancel="True"
-                        Style="{StaticResource PrimaryButtonStyle}"
-                        Height="{DynamicResource AppDensity.DialogButtonHeight}"
-                        MinWidth="84">
-                    <StackPanel Orientation="Horizontal">
-                        <ui:FontIcon Glyph="&#xE73E;" FontSize="13" Margin="0,0,7,0"/>
-                        <TextBlock Text="Done"/>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Shortcuts">
+                <ScrollViewer Style="{StaticResource Page}">
+                    <StackPanel>
+                        <TextBlock Text="Main window shortcuts" Style="{StaticResource Summary}"/>
+                        <ItemsControl ItemsSource="{Binding ShortcutBindings}" ItemTemplate="{StaticResource ShortcutRow}"/>
+                        <Button Content="Reset shortcuts" Command="{Binding ResetShortcutDefaultsCommand}"
+                                Style="{StaticResource Action}" Margin="0,12,0,0" HorizontalAlignment="Right"/>
                     </StackPanel>
-                </Button>
-            </StackPanel>
-        </Grid>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Smart Search">
+                <ScrollViewer Style="{StaticResource Page}">
+                    <StackPanel>
+                        <HeaderedContentControl Header="Local embedding model" Tag="{Binding SemanticModelSummary}">
+                            <ComboBox ItemsSource="{Binding SemanticModelPackOptions}" SelectedItem="{Binding SemanticModelPack, Mode=TwoWay}"
+                                      ItemTemplate="{StaticResource NamedOption}" ToolTip="{Binding SemanticModelPack.DisplayName}"
+                                      AutomationProperties.Name="Local embedding model"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Header="Model folder" Tag="{Binding SemanticModelPacksDirectory}">
+                            <Border Style="{StaticResource SearchFieldShellStyle}" Height="34" Padding="9,0">
+                                <TextBox Text="{Binding SemanticModelPacksDirectory, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                         Style="{StaticResource SearchFieldTextBoxStyle}" Template="{StaticResource SearchInputTemplate}"
+                                         ToolTip="{Binding SemanticModelPacksDirectory}" AutomationProperties.Name="Model folder"/>
+                            </Border>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Header="Local reranker" Tag="{Binding LocalRerankerSummary}">
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding EnableLocalReranker}" AutomationProperties.Name="Local reranker"/>
+                        </HeaderedContentControl>
+                        <CheckBox IsChecked="{Binding AcceptSemanticModelLicense}" Margin="0,14,0,0"
+                                  Visibility="{Binding RequiresSemanticModelLicense, Converter={StaticResource BoolToVisibility}}"
+                                  AutomationProperties.Name="Accept Gemma terms">
+                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Atlas.InkBrush}">
+                                I agree to the
+                                <Hyperlink Foreground="{DynamicResource Atlas.Accent2Brush}" NavigateUri="https://ai.google.dev/gemma/terms" RequestNavigate="OnLicenseNavigate">Gemma Terms of Use</Hyperlink>,
+                                including its
+                                <Hyperlink Foreground="{DynamicResource Atlas.Accent2Brush}" NavigateUri="https://ai.google.dev/gemma/prohibited_use_policy" RequestNavigate="OnLicenseNavigate">Prohibited Use Policy</Hyperlink>.
+                            </TextBlock>
+                        </CheckBox>
+                        <WrapPanel HorizontalAlignment="Right" Margin="0,10,0,0">
+                            <Button Content="Install model" Command="{Binding InstallSemanticModelCommand}" IsEnabled="{Binding CanInstallSemanticModel}"
+                                    Style="{StaticResource Action}" Margin="0,4,8,0"/>
+                            <Button Content="Refresh" Command="{Binding RefreshSemanticModelsCommand}" Style="{StaticResource Action}" Margin="0,4,0,0"/>
+                            <Button Content="Cancel download" Command="{Binding InstallSemanticModelCancelCommand}" Style="{StaticResource Action}" Margin="8,4,0,0"
+                                    Visibility="{Binding InstallSemanticModelCommand.IsRunning, Converter={StaticResource BoolToVisibility}}"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="OCR">
+                <ScrollViewer Style="{StaticResource Page}">
+                    <StackPanel>
+                        <HeaderedContentControl Header="OCR language" Tag="{Binding OcrLanguageSummary}">
+                            <Border Style="{StaticResource SearchFieldShellStyle}" Height="34" Padding="9,0">
+                                <TextBox Text="{Binding OcrLanguageTag, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource SearchFieldTextBoxStyle}" Template="{StaticResource SearchInputTemplate}"
+                                         ui:ControlHelper.PlaceholderText="Windows default" AutomationProperties.Name="OCR language"/>
+                            </Border>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Header="Scanned PDF page limit" Tag="{Binding OcrMaxPdfPagesSummary}">
+                            <ComboBox ItemsSource="{Binding OcrMaxPdfPageOptions}" SelectedItem="{Binding OcrMaxPdfPages, Mode=TwoWay}"
+                                      AutomationProperties.Name="Scanned PDF page limit"/>
+                        </HeaderedContentControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Indexing">
+                <ScrollViewer Style="{StaticResource Page}">
+                    <StackPanel>
+                        <HeaderedContentControl Header="Indexer resource use" Tag="{Binding IndexerResourceProfileSummary}">
+                            <ComboBox ItemsSource="{Binding IndexerResourceProfileOptions}" SelectedItem="{Binding IndexerResourceProfile, Mode=TwoWay}"
+                                      AutomationProperties.Name="Indexer resource use"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Header="Pause indexing on battery" Tag="{Binding PauseIndexingOnBatterySummary}">
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding PauseIndexingOnBattery}" AutomationProperties.Name="Pause indexing on battery"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Header="Index only when idle" Tag="{Binding IndexOnlyWhenIdleSummary}">
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding IndexOnlyWhenIdle}" AutomationProperties.Name="Index only when idle"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Header="CPU limit" Tag="{Binding IndexerCpuLimitSummary}">
+                            <ComboBox ItemsSource="{Binding IndexerCpuLimitOptions}" SelectedItem="{Binding IndexerCpuLimitPercent, Mode=TwoWay}"
+                                      AutomationProperties.Name="CPU limit">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock>
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="{Binding StringFormat={}{0}%}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding}" Value="0">
+                                                            <Setter Property="Text" Value="Use profile"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Header="Disk I/O delay" Tag="{Binding IndexerDiskPauseSummary}">
+                            <ComboBox ItemsSource="{Binding IndexerDiskPauseOptions}" SelectedItem="{Binding IndexerDiskPauseMilliseconds, Mode=TwoWay}"
+                                      ItemStringFormat="{}{0} ms" AutomationProperties.Name="Disk I/O delay"/>
+                        </HeaderedContentControl>
+                        <TextBlock Text="Background" Style="{StaticResource SectionTitle}"/>
+                        <HeaderedContentControl Header="Keep index updated after closing window" Tag="{Binding KeepIndexUpdatedAfterCloseSummary}">
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding KeepIndexUpdatedAfterClose}"
+                                      AutomationProperties.Name="Keep index updated after closing window"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Header="Start background indexer when Windows starts" Tag="{Binding StartBackgroundIndexerAtSignInSummary}">
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding StartBackgroundIndexerAtSignIn}"
+                                      AutomationProperties.Name="Start background indexer when Windows starts"/>
+                        </HeaderedContentControl>
+                        <TextBlock Text="Drive file-name index" Style="{StaticResource SectionTitle}"/>
+                        <TextBlock Style="{StaticResource Summary}"
+                                   Text="Index file and folder names across a drive for Quick Search and name searches. The NTFS change journal keeps the index current."/>
+                        <HeaderedContentControl Header="Use fast administrator scan" Tag="{Binding DriveNameIndex.ScanMethodSummary}">
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DriveNameIndex.UseAdministratorScan}"
+                                      AutomationProperties.Name="Use fast administrator scan"/>
+                        </HeaderedContentControl>
+                        <ItemsControl ItemsSource="{Binding DriveNameIndex.Drives}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <HeaderedContentControl Header="{Binding Label}" Tag="{Binding StatusText}">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Command="{Binding RebuildCommand}" IsEnabled="{Binding CanRebuild}" Content="Rebuild"
+                                                    Style="{StaticResource Action}" Margin="0,0,10,0" AutomationProperties.Name="{Binding Label, StringFormat=Rebuild {0}}"/>
+                                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding IsIndexed}" IsEnabled="{Binding CanChange}"
+                                                      AutomationProperties.Name="{Binding Label}"/>
+                                        </StackPanel>
+                                    </HeaderedContentControl>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
     </DockPanel>
 </Window>

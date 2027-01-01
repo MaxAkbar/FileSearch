@@ -223,6 +223,7 @@ internal static class QuickInteractionSmoke
         public string? Opened, Revealed, Copied;
         public int ActionCount;
         public void Open(string path) { Opened = path; ActionCount++; }
+        public void OpenInDefaultApp(string path) => Open(path);
         public Task<bool> OpenAtLocationAsync(string path, Hit hit, CancellationToken cancellationToken) { Open(path); return Task.FromResult(true); }
         public void OpenImageOcrPreview(ImageOcrPreviewViewModel preview) => throw new InvalidOperationException("Unexpected OCR action.");
         public void RevealInExplorer(string path) { Revealed = path; ActionCount++; }

@@ -24,6 +24,9 @@ public partial class MainWindow : Window
         _activeSidebarSection = FoldersSection;
         DataContextChanged += OnDataContextChanged;
         PreviewKeyDown += OnMainWindowPreviewKeyDown;
+        // Align the card's right edge to the button, allowing for its 12px shadow.
+        SearchOptionsPopup.CustomPopupPlacementCallback = (popup, target, _) =>
+            [new CustomPopupPlacement(new System.Windows.Point(target.Width - popup.Width + 12, target.Height - 8), PopupPrimaryAxis.Horizontal)];
         ShellRoot.SizeChanged += (_, _) => UpdateSidebarBounds();
         SidebarSplitter.IsVisibleChanged += (_, _) => UpdateSidebarBounds();
         ResultsArea.SizeChanged += OnResultsAreaSizeChanged;
@@ -105,6 +108,23 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnResultActionsClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not DependencyObject source ||
+            ItemsControl.ContainerFromElement(ResultsList, source) is not ListBoxItem { ContextMenu: { } menu } row) return;
+        menu.PlacementTarget = row;
+        menu.Placement = PlacementMode.MousePoint;
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    private void OnPreviewMatchSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (DataContext is MainViewModel model && e.AddedItems.Count == 1 &&
+            e.AddedItems[0] is PreviewLineViewModel { IsHit: true } line)
+            model.Search.CurrentPreviewLine = line;
+    }
+
     private void OnExportMenuButtonClick(object sender, RoutedEventArgs e)
     {
         if (sender is System.Windows.Controls.Button { ContextMenu: { } menu } button)
@@ -176,6 +196,57 @@ public partial class MainWindow : Window
             toggle.IsChecked = false;
     }
 
+    private void OnIndexedScopeClick(object sender, RoutedEventArgs e) => FolderMenuButton.IsChecked = true;
+
+    private void OnFolderMenuOpened(object sender, EventArgs e)
+    {
+        if (DataContext is MainViewModel viewModel)
+            viewModel.Search.RefreshLocationSelections();
+        MainLocationScope.Focus();
+    }
+
+    private void OnSearchOptionsOpened(object sender, EventArgs e)
+    {
+        var buttonBottom = SearchOptionsButton.TranslatePoint(new System.Windows.Point(0, SearchOptionsButton.ActualHeight), ShellRoot).Y;
+        SearchOptions.MaxHeight = Math.Max(0, ShellRoot.ActualHeight - buttonBottom);
+        SearchOptions.OptionsScroll.ScrollToTop();
+        SearchOptions.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+    }
+
+    private void OnSearchOptionsKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (DataContext is not MainViewModel model) return;
+        if (e.Key == Key.Escape)
+        {
+            model.Search.HideSearchOptionsCommand.Execute(null);
+            SearchOptionsButton.Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Control)
+        {
+            // Commit edits that update on focus loss before building the request.
+            SearchOptions.StartSearch.Focus();
+            ExecuteCommand(model.ActiveStartCommand);
+            e.Handled = true;
+        }
+    }
+
+    private void OnFolderMenuKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape && !(e.Key == Key.Enter && MainLocationScope.IsKeyboardFocusWithin))
+            return;
+        FolderMenuButton.IsChecked = false;
+        FolderMenuButton.Focus();
+        e.Handled = true;
+    }
+
+    private void OnSearchFieldSplitterDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        FolderColumn.SetResourceReference(ColumnDefinition.WidthProperty, "AppDensity.FolderColumnWidth");
+        QueryColumn.ClearValue(ColumnDefinition.WidthProperty);
+        e.Handled = true;
+    }
+
     private void OnRailSectionToggled(object sender, RoutedEventArgs e)
     {
         // A visibility change (including the title-bar toggle) also updates the
@@ -216,9 +287,18 @@ public partial class MainWindow : Window
         SidebarColumn.MaxWidth = SidebarSplitter.IsVisible ? Math.Clamp(available, 220, 440) : 0;
     }
 
+    private void ResetSidebarWidth() =>
+        SidebarColumn.SetResourceReference(ColumnDefinition.WidthProperty, "AppDensity.SidebarColumnWidth");
+
+    internal void ResetPaneWidths()
+    {
+        ResetSidebarWidth();
+        if (DataContext is MainViewModel model) model.Search.PreviewPaneWidth = 0;
+    }
+
     private void OnSidebarSplitterDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        SidebarColumn.SetResourceReference(ColumnDefinition.WidthProperty, "AppDensity.SidebarColumnWidth");
+        ResetSidebarWidth();
         e.Handled = true;
     }
 
@@ -259,6 +339,10 @@ public partial class MainWindow : Window
         if (search.CurrentPreviewLine is not { } line)
             return;
 
+        // Keep keyboard navigation and the clicked passage in sync. Preserve
+        // extended selections when copying multiple lines.
+        if (PreviewLinesList.SelectedItems.Count == 1 && PreviewLinesList.Items.Contains(line))
+            PreviewLinesList.SelectedItem = line;
         var index = PreviewLinesList.Items.IndexOf(line);
         if (index < 0)
             return;
@@ -298,6 +382,9 @@ public partial class MainWindow : Window
 
     private void OnMainWindowPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        // Let the options form and its date pickers handle keys before window shortcuts.
+        if (SearchOptionsPopup.IsOpen && SearchOptions.IsKeyboardFocusWithin)
+            return;
         if (DatabasePreviewControl.TryRouteFindKey(e.OriginalSource, e.Key, Keyboard.Modifiers, out bool localHandled))
         { e.Handled = localHandled; return; }
         if (FileDocumentPreview.TryRoutePreviewFindKey(e.OriginalSource, e.Key, Keyboard.Modifiers, out bool previewHandled))
@@ -308,13 +395,27 @@ public partial class MainWindow : Window
         if (viewModel.Replacement?.IsOpen == true && e.Key == Key.Return &&
             Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Control)
         {
-            ExecuteCommand(viewModel.Replacement.PreviewCommand);
-            e.Handled = true;
-            return;
+            // Enter during review must not apply a batch or reset the checked items.
+            if (IsWithin<ReplacementResultsView>(e.OriginalSource))
+            {
+                e.Handled = true;
+                return;
+            }
+            if (e.OriginalSource is DependencyObject source && ReplacementBar.IsAncestorOf(source))
+            {
+                ExecuteCommand(viewModel.Replacement.PreviewCommand);
+                e.Handled = true;
+                return;
+            }
+            if (e.OriginalSource == QueryBox && Keyboard.Modifiers == ModifierKeys.None)
+            {
+                ExecuteCommand(viewModel.ActiveStartCommand);
+                e.Handled = true;
+                return;
+            }
         }
 
-        // "/" jumps to the search box (the hint shown in the Vela command bar),
-        // unless the user is already typing in a text input.
+        // "/" jumps to the search box unless the user is already typing in a text input.
         if (e.Key is Key.OemQuestion or Key.Divide &&
             Keyboard.Modifiers == ModifierKeys.None &&
             e.OriginalSource is not System.Windows.Controls.Primitives.TextBoxBase &&
@@ -362,6 +463,11 @@ public partial class MainWindow : Window
                 return true;
 
             case AppShortcutAction.FocusFolder:
+                if (!search.IsFolderLocationScope)
+                {
+                    FolderMenuButton.IsChecked = true;
+                    return true;
+                }
                 SearchPathBox.Focus();
                 SearchPathBox.SelectAll();
                 return true;
@@ -568,7 +674,7 @@ public partial class MainWindow : Window
         var minimumWidth = Math.Min(SearchViewModel.MinimumPreviewPaneWidth, availableWidth);
 
         viewModel.Search.PreviewPaneWidth = Math.Clamp(
-            viewModel.Search.PreviewPaneWidth - e.HorizontalChange,
+            PreviewColumn.ActualWidth - e.HorizontalChange,
             minimumWidth,
             availableWidth);
 
@@ -596,17 +702,38 @@ public partial class MainWindow : Window
             UpdatePreviewColumn(search);
         else if (e.PropertyName == nameof(SearchViewModel.CurrentPreviewLine))
             ScrollPreviewToCurrentLine(search);
+        else if (e.PropertyName == nameof(SearchViewModel.RunState) &&
+                 search.RunState is SearchRunState.Finished or SearchRunState.Partial or SearchRunState.Stopped &&
+                 search.IsPreviewPaneVisible && !search.IsReplacementBusy && search.SelectedFile is null)
+            search.SelectedFile = search.FilesView.Cast<FileResultViewModel>().FirstOrDefault();
+    }
+
+    private void OnMatchNavigationSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // Wrap the entire navigator, keeping both tab headings on one line.
+        if (sender is DockPanel { Children.Count: > 0 } panel)
+            DockPanel.SetDock(panel.Children[0], e.NewSize.Width < 310 ? Dock.Bottom : Dock.Right);
     }
 
     private void OnPreviewActionsSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        // Keep both open choices labeled when the preview is resized to its minimum width.
         var width = e.NewSize.Width;
-        PreviewOpenIcon.Visibility = width >= 350 ? Visibility.Visible : Visibility.Collapsed;
-        PreviewDefaultAppLabel.Text = width >= 350 ? "Open in default app" : "Default app";
-        PreviewFolderLabel.Visibility = PreviewCopyLabel.Visibility =
-            width >= 480 ? Visibility.Visible : Visibility.Collapsed;
-        PreviewCopyChevron.Visibility = width >= 350 ? Visibility.Visible : Visibility.Collapsed;
+        bool compact = width < 550;
+        Grid.SetColumnSpan(PreviewIdentity, compact ? 2 : 1);
+        Grid.SetRow(PreviewActions, compact ? 1 : 0);
+        Grid.SetColumn(PreviewActions, compact ? 0 : 1);
+        Grid.SetColumnSpan(PreviewActions, compact ? 2 : 1);
+
+        // Keep both open actions labeled even at the minimum preview width.
+        PreviewCopyLabel.Visibility = PreviewFolderLabel.Visibility = width < 410 ? Visibility.Collapsed : Visibility.Visible;
+        PreviewCopyIcon.Visibility = PreviewFolderIcon.Visibility = width < 410 ? Visibility.Visible : Visibility.Collapsed;
+        PreviewDefaultAppButton.Content = width < 350 ? "Default app" : "Open in default app";
+    }
+
+    private void OnPreviewSplitterDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is MainViewModel model) model.Search.PreviewPaneWidth = 0;
+        e.Handled = true;
     }
 
     private void OnResultsAreaSizeChanged(object sender, SizeChangedEventArgs e)
@@ -627,7 +754,8 @@ public partial class MainWindow : Window
 
         var availableWidth = GetAvailablePreviewPaneWidth();
         var minimumWidth = Math.Min(SearchViewModel.MinimumPreviewPaneWidth, availableWidth);
-        var width = Math.Clamp(search.PreviewPaneWidth, minimumWidth, availableWidth);
+        var preferred = search.PreviewPaneWidth > 0 ? search.PreviewPaneWidth : ResultsArea.ActualWidth * 1.12 / 2.12;
+        var width = Math.Clamp(preferred, minimumWidth, availableWidth);
 
         PreviewColumn.MinWidth = minimumWidth;
         PreviewColumn.MaxWidth = availableWidth;

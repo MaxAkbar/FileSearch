@@ -92,26 +92,32 @@ internal static class LocationScopeSmoke
         try
         {
             window.Show(); quickWindow.Show(); await Settle();
-            var scopeBox = (ComboBox)window.FindName("MainLocationScope");
+            var folderMenu = (ToggleButton)window.FindName("FolderMenuButton");
+            var scopeBox = (ListBox)window.FindName("MainLocationScope");
+            Require(!scopeBox.IsVisible, "The location picker should be inside the closed folder dropdown.");
+            folderMenu.IsChecked = true;
+            await Settle();
+            Require(scopeBox.IsVisible, "The folder dropdown did not expose the location picker.");
             Require(AutomationProperties.GetName(scopeBox) == "Search location scope", "Main scope selector has no accessible name.");
             scopeBox.SelectedValue = LocationScopeKind.SelectedIndexedLocations;
             await Settle();
             Require(search.SelectedLocationScope == LocationScopeKind.SelectedIndexedLocations, "Main scope selector did not update the view model.");
-            double mainContrast = VerifyScopePalette(scopeBox);
+            double mainContrast = VerifyScopePalette(scopeBox, ((LocationScopeOption)scopeBox.SelectedItem).DisplayName);
             var quickScopeBox = (ComboBox)quickWindow.FindName("QuickLocationScope");
-            double quickContrast = VerifyScopePalette(quickScopeBox);
-            Require(((FrameworkElement)window.FindName("MainLocationSelectionButton")).ActualWidth >= 80 &&
+            double quickContrast = VerifyScopePalette(quickScopeBox, quickScopeBox.Text);
+            Require(((FrameworkElement)window.FindName("IndexedScopeButton")).ActualWidth >= 80 &&
                 ((FrameworkElement)quickWindow.FindName("QuickLocationSelectionButton")).ActualWidth >= 80,
                 "Location chooser captions are clipped by a fixed-width icon-button style.");
             var contentToggle = (CheckBox)quickWindow.FindName("QuickContentToggle");
             Require(contentToggle.Foreground is SolidColorBrush contentInk && quickWindow.Background is SolidColorBrush quickPaper &&
                 Contrast(contentInk.Color, quickPaper.Color) >= 4.5, "Quick Content label has insufficient contrast against the window.");
-            await SetChoice(window, "MainLocationSelectionButton", "MainLocationChoices", second, true);
+            Save((FrameworkElement)((Popup)window.FindName("FolderMenu")).Child, ImagePath(output, "folder-dropdown"));
+            await SetChoice(window, "FolderMenuButton", "MainLocationChoices", second, true);
             Require(search.SelectedIndexedRoots.Contains(second), "Main checkbox did not add its selected root.");
             Require(quick.LocationSelections.Any(row => row.Root == second && row.IsSelected), "Quick Search did not share the main selection.");
             checks.Add(new { check = "main-scope-selector-and-shared-checkbox", selected = search.SelectedIndexedRoots.ToArray(),
                 mainScopeContrast = mainContrast, quickScopeContrast = quickContrast,
-                mainChooserWidth = ((FrameworkElement)window.FindName("MainLocationSelectionButton")).ActualWidth,
+                mainChooserWidth = ((FrameworkElement)window.FindName("IndexedScopeButton")).ActualWidth,
                 quickChooserWidth = ((FrameworkElement)quickWindow.FindName("QuickLocationSelectionButton")).ActualWidth });
 
             quick.SelectedScope = quick.ScopeOptions.Single(option => option.Value == QuickSearchScopeKind.SelectedIndexedLocations);
@@ -239,11 +245,18 @@ internal static class LocationScopeSmoke
             documentView.ClosePreviewFind();
             search.SelectedLocationScope = LocationScopeKind.SelectedIndexedLocations;
             window.Width = window.MinWidth; window.Height = window.MinHeight; await Settle();
-            Require(InWindow(scopeBox, window) && InWindow((FrameworkElement)window.FindName("MainLocationScopeNotice"), window) &&
-                InWindow((FrameworkElement)window.FindName("MainLocationSelectionButton"), window) &&
+            Require(InWindow(folderMenu, window) && InWindow((FrameworkElement)window.FindName("IndexedScopeButton"), window) &&
+                !((FrameworkElement)window.FindName("SearchPathBox")).IsVisible &&
                 InWindow((FrameworkElement)window.FindName("QueryBox"), window) && InWindow((FrameworkElement)window.FindName("SearchStartButton"), window),
                 "Main query, search or location scope controls were not reachable at minimum dimensions.");
             Save(window, ImagePath(output, "main-minimum"));
+            folderMenu.IsChecked = true; await Settle();
+            Require(scopeBox.IsVisible && ((FrameworkElement)window.FindName("MainLocationScopeNotice")).IsVisible,
+                "The location picker and scope notice should be accessible from the folder field.");
+            scopeBox.SelectedValue = LocationScopeKind.SelectedFolder;
+            folderMenu.IsChecked = false; await Settle();
+            Require(InWindow((FrameworkElement)window.FindName("SearchPathBox"), window) && search.IsFolderLocationScope,
+                "Switching back to a folder did not restore the editable path.");
             checks.Add(new { check = "main-minimum-layout", window.ActualWidth, window.ActualHeight });
 
             var settingsView = new ApplicationSettingsViewModel(settings, status);
@@ -289,7 +302,7 @@ internal static class LocationScopeSmoke
     {
         await Task.Delay(100); await WaitUntil(() => !quick.IsSearching); await Settle();
     }
-    private static double VerifyScopePalette(ComboBox scope)
+    private static double VerifyScopePalette(Control scope, string selectedText)
     {
         if (scope.Foreground is not SolidColorBrush foreground || scope.Background is not SolidColorBrush background)
             throw new InvalidOperationException("Location scope selector has no explicit solid palette.");
@@ -297,7 +310,7 @@ internal static class LocationScopeSmoke
         Require(foreground.Opacity * foreground.Color.A / 255 >= .9 && contrast >= 4.5,
             "Location scope selector text has insufficient foreground/background contrast.");
         foreach (var label in Descendants(scope).OfType<TextBlock>().Where(label => label.IsVisible &&
-            !string.IsNullOrWhiteSpace(label.Text) && label.Text == scope.Text))
+            !string.IsNullOrWhiteSpace(label.Text) && label.Text == selectedText))
             Require(label.Foreground is SolidColorBrush labelInk && Contrast(labelInk.Color, background.Color) >= 4.5,
                 "Rendered scope selector label does not inherit its visible foreground.");
         return contrast;
@@ -341,7 +354,7 @@ internal static class LocationScopeSmoke
             foreach (var descendant in Descendants(child)) yield return descendant;
         }
     }
-    private static void Save(Window window, string path)
+    private static void Save(FrameworkElement window, string path)
     {
         var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(window); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));

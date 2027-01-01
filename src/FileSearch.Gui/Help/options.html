@@ -40,8 +40,12 @@
             <section class="hero">
                 <div class="eyebrow">Options</div>
                 <h1>Tune scope, speed, and matching behavior.</h1>
-                <p class="lead">Most searches need only a folder and query in the search bar. Open search options for targets, matching mode, and extraction; expand Advanced for size, modified-date, and file-type limits.</p>
+                <p class="lead">Most searches need only a folder and query in the search bar. Choose <strong>Search options</strong> to open a popup over the results. Choose <strong>Search</strong> to run with the current settings. Press <kbd>Esc</kbd> or click outside to keep your changes without starting a search.</p>
             </section>
+
+            <h2>Settings</h2>
+            <p>Open <strong>Settings</strong> from the sidebar or the <strong>File</strong> menu and choose a category on the left. Changes are saved as you make them. Select <strong>Done</strong> to close the window.</p>
+            <p>Under <strong>General</strong>, set the number of rows per sidebar page or choose <strong>Reset widths</strong> to restore the sidebar and file preview widths. The footer button <strong>Reset page size and profile</strong> resets only the sidebar page size and indexer resource profile. The <strong>Quick Search</strong> and <strong>Shortcuts</strong> pages each have their own shortcut reset.</p>
 
             <h2>Query Options</h2>
             <div class="table-wrap">
@@ -63,7 +67,7 @@
                         </tr>
                         <tr>
                             <td><strong>Semantic result limits</strong></td>
-                            <td>With Semantic enabled, the row below the search box offers Minimum score (0.00–1.00, default 0.60) and Maximum files (1–25, default 25). Higher minimum scores reject weaker matches. Click Search to apply. Settings, saved searches, and workspaces remember both values. Scores can still admit <a href="smart-search.html#false-positives">false positives</a>; see <a href="smart-search.html#results">semantic relevance scores</a> for examples and interpretation.</td>
+                            <td>With Semantic enabled, <strong>Search options</strong> offers Minimum score (0.00–1.00, default 0.60) and Maximum files (1–25, default 25). Higher minimum scores reject weaker matches. Click Search to apply. Settings, saved searches, and workspaces remember both values. Scores can still admit <a href="smart-search.html#false-positives">false positives</a>; see <a href="smart-search.html#results">semantic relevance scores</a> for examples and interpretation.</td>
                         </tr>
                     </tbody>
                 </table>
@@ -88,7 +92,7 @@
                         <tr>
                             <td><strong>Image OCR</strong></td>
                             <td>When enabled, FileSearch uses Windows OCR to search recognized text in PNG, JPEG, BMP, TIFF, scanned PDF pages, and embedded images in Office, OpenDocument, EPUB, EML, and ZIP/archive files. MSG/PST/OST attachments are not OCR targets.</td>
-                            <td>Enable it for screenshots, scanned image files, scanned PDFs, image-heavy reference folders, and documents that contain screenshots or scanned attachments. Leave it off for faster searches through photo or asset folders. OCR language and scanned-PDF page limits are configured in <strong>File &gt; Settings</strong>.</td>
+                            <td>Enable it for screenshots, scanned image files, scanned PDFs, image-heavy reference folders, and documents that contain screenshots or scanned attachments. Leave it off for faster searches through photo or asset folders. OCR language and scanned-PDF page limits are configured in <strong>File &gt; Settings &gt; OCR</strong>.</td>
                         </tr>
                         <tr>
                             <td><strong>Skip unknown file types</strong></td>
@@ -108,7 +112,7 @@
             </div>
 
             <h2>File Size Filters</h2>
-            <p>Minimum and maximum physical-file sizes are entered in kilobytes under <strong>search options &gt; Advanced</strong>.</p>
+            <p>Enter minimum and maximum file sizes in kilobytes in <strong>Search options</strong>.</p>
             <ul class="plain-list">
                 <li><strong>Min</strong> excludes files smaller than the entered size.</li>
                 <li><strong>Max</strong> excludes files larger than the entered size.</li>
@@ -116,7 +120,7 @@
             </ul>
 
             <h2>Date Filters</h2>
-            <p>The <strong>Modified</strong> controls under <strong>search options &gt; Advanced</strong> filter by the physical file's modified date. Use <strong>After</strong>, <strong>Before</strong>, or both to search files changed in a specific period. These are not message-date filters for mail stores.</p>
+            <p>In <strong>Search options</strong>, set <strong>Changed after</strong>, <strong>Changed before</strong>, or both to filter by the date the file was last modified. Clear a date to remove its limit. For mail stores, these dates apply to the store file as a whole.</p>
             <div class="callout">
                 The Before date is inclusive for the whole selected day, so a file modified at 11:59 PM on that date still qualifies.
             </div>
@@ -125,8 +129,8 @@
             <p><strong>Use index</strong> in search options lets covered searches read from the local index; live scan remains the fallback when a search is not covered. Folder content indexes and drive name indexes, background indexing, pause/resume, health, and status badges are described on the <a href="indexing.html">Indexed Search</a> page.</p>
 
             <h2>Background Indexer</h2>
-            <p><strong>File &gt; Settings &gt; Drive file-name index</strong> enables name indexing per local fixed NTFS drive. <strong>Use fast administrator scan</strong> requests a one-time elevated master-file-table build; turn it off to scan readable folders without elevation. See <a href="indexing.html#drive-name-index">Drive File-Name Index</a>.</p>
-            <p>Use <strong>File &gt; Settings</strong> to control whether FileSearch stays resident after the search window closes and whether the tray indexer starts when Windows starts.</p>
+            <p><strong>File &gt; Settings &gt; Indexing &gt; Drive file-name index</strong> enables name indexing per local fixed NTFS drive. <strong>Use fast administrator scan</strong> requests a one-time elevated master-file-table build; turn it off to scan readable folders without elevation. See <a href="indexing.html#drive-name-index">Drive File-Name Index</a>.</p>
+            <p>Use <strong>File &gt; Settings &gt; Indexing</strong> to control whether FileSearch stays resident after the search window closes and whether the tray indexer starts when Windows starts.</p>
             <ul class="plain-list">
                 <li><strong>Keep index updated after closing window</strong> hides the main window and keeps FileSearch running in the tray, so indexing and Quick Search stay available.</li>
                 <li><strong>Start background indexer when Windows starts</strong> starts the tray indexer after user sign-in. This is not a Windows Service.</li>
@@ -155,7 +159,7 @@
             <p>Model packs are stored in the configured model folder under your user profile by default. Removing the model folder disables semantic indexing until another model is installed. Use <strong>Indexed locations &gt; Location &gt; Smart Search</strong> to check vector coverage for a location or queue a Smart Search rebuild without changing the indexed content.</p>
 
             <h2>Main Window Shortcuts</h2>
-            <p>Use <strong>File &gt; Settings &gt; Main Window Shortcuts</strong> to change the main-window shortcuts for search fields, results, preview, workspaces, facets, and selected-result actions. Set an action to <strong>Disabled</strong> if you do not want a shortcut for it.</p>
+            <p>Use <strong>File &gt; Settings &gt; Shortcuts</strong> to change the main-window shortcuts for search fields, results, preview, workspaces, facets, and selected-result actions. Set an action to <strong>Disabled</strong> if you do not want a shortcut for it.</p>
             <div class="table-wrap">
                 <table>
                     <thead>
@@ -185,10 +189,10 @@
             </div>
 
             <h2>Themes</h2>
-            <p>Use <strong>View &gt; Theme</strong> to choose Light, Dark, Visual Studio, or System. Theme selection is saved and restored the next time FileSearch starts.</p>
+            <p>Use <strong>View &gt; Theme</strong> or <strong>File &gt; Settings &gt; Appearance</strong> to choose Light, Dark, Visual Studio, or System. Theme selection is saved and restored the next time FileSearch starts.</p>
 
             <h2>Display Style</h2>
-            <p>Use <strong>View &gt; Style</strong> or <strong>File &gt; Settings &gt; Layout style</strong> to choose <strong>Comfortable</strong>, <strong>Compact</strong>, or <strong>Vela</strong>. Comfortable keeps the larger default spacing. Compact reduces padding, control heights, and list spacing so more results and options fit on screen. Vela uses the compact concept palette, tighter cards, inline search controls, and denser panels.</p>
+            <p>Use <strong>View &gt; Style</strong> or <strong>File &gt; Settings &gt; Appearance &gt; Layout style</strong> to choose <strong>Comfortable</strong>, <strong>Compact</strong>, or <strong>Vela</strong>. Comfortable keeps the larger default spacing. Compact reduces padding, control heights, and list spacing so more results and options fit on screen. Vela uses the compact concept palette, tighter cards, inline search controls, and denser panels.</p>
 
             <h2>Windows Integration</h2>
             <p>Use <strong>File &gt; Install Windows integration</strong> to add FileSearch to the Windows folder context menu and Start menu. Use <strong>Remove Windows integration</strong> to remove those registrations.</p>

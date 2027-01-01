@@ -11,10 +11,10 @@
             <Setter Property="FocusVisualStyle" Value="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
         </Style>
     </UserControl.Resources>
-    <DockPanel Background="{DynamicResource Atlas.PaperBrush}">
+    <DockPanel x:Name="DocumentPanel" Background="{DynamicResource Atlas.PaperBrush}">
         <TextBlock x:Name="FileNameLabel" DockPanel.Dock="Top" Margin="10,6,10,0" FontWeight="SemiBold"
                    Foreground="{DynamicResource Atlas.InkBrush}" TextTrimming="CharacterEllipsis"/>
-        <DockPanel DockPanel.Dock="Top" Margin="8,6">
+        <DockPanel x:Name="DocumentActions" DockPanel.Dock="Top" Margin="8,6">
             <Button x:Name="ExpandButton" DockPanel.Dock="Right" Content="Expand" Click="OnExpand"
                     Style="{StaticResource FilePreviewButtonStyle}"
                     ToolTip="Open a larger file preview" AutomationProperties.Name="Expand file preview" Padding="9,3"/>
@@ -38,9 +38,12 @@
                             Style="{StaticResource FilePreviewButtonStyle}"
                             AutomationProperties.Name="Next page or frame" Padding="9,3"/>
                 </StackPanel>
+                <ToggleButton x:Name="TextWrapToggle" Content="Wrap" IsChecked="True" Visibility="Collapsed"
+                              Click="OnTextWrapClick" Style="{StaticResource SearchActionStyle}" Padding="7,4"
+                              Tag="{Binding IsChecked, RelativeSource={RelativeSource Self}}" ToolTip="Wrap long lines"/>
                 <StackPanel x:Name="ZoomControls" Orientation="Horizontal" Visibility="Collapsed" Margin="8,0">
                     <Button Content="−" Click="OnZoomOut" ToolTip="Zoom out" AutomationProperties.Name="Zoom out" Padding="7,3" Style="{StaticResource FilePreviewButtonStyle}"/>
-                    <Button Content="Fit" Click="OnFit" ToolTip="Fit image to preview" AutomationProperties.Name="Fit image" Padding="7,3" Style="{StaticResource FilePreviewButtonStyle}"/>
+                    <Button x:Name="ZoomFitButton" Content="Fit" Click="OnFit" ToolTip="Fit image to preview" AutomationProperties.Name="Fit image" Padding="7,3" Style="{StaticResource FilePreviewButtonStyle}"/>
                     <Button Content="+" Click="OnZoomIn" ToolTip="Zoom in" AutomationProperties.Name="Zoom in" Padding="7,3" Style="{StaticResource FilePreviewButtonStyle}"/>
                 </StackPanel>
             </WrapPanel>

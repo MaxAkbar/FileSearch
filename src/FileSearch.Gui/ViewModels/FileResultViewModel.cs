@@ -147,6 +147,20 @@ public sealed partial class FileResultViewModel : ObservableObject
 
     public int ExtraHitCount => Math.Max(0, DisplayHits.Count - CollapsedHitLimit);
 
+    // Keep the shorter list excerpts independent of Quick Search and export.
+    public IEnumerable<Hit> CardHits => DisplayHits.Where(hit => hit.Kind != HitKind.Metadata).Take(2);
+    public IEnumerable<Hit> SelectedCardHits => DisplayHits.Where(hit => hit.Kind != HitKind.Metadata).Take(IsExpanded ? int.MaxValue : 4);
+    public string CardMoreText => IsExpanded ? "Show less" : DisplayHits.Count > 4 ? $"and {DisplayHits.Count - 4:N0} more" : "";
+    public Hit? NameMatch => _hits.Count > 0 && _hits[0].Kind == HitKind.Metadata &&
+        _hits[0].LineContent == DisplayName ? _hits[0] : null;
+
+    private void NotifyCardHitsChanged()
+    {
+        OnPropertyChanged(nameof(CardHits));
+        OnPropertyChanged(nameof(SelectedCardHits));
+        OnPropertyChanged(nameof(CardMoreText));
+    }
+
     private IReadOnlyList<Hit> DisplayHits
     {
         get
@@ -174,6 +188,7 @@ public sealed partial class FileResultViewModel : ObservableObject
 
     private void NotifyRefinedDisplayChanged()
     {
+        NotifyCardHitsChanged();
         OnPropertyChanged(nameof(VisibleHits)); OnPropertyChanged(nameof(PreviewHits));
         OnPropertyChanged(nameof(HasMoreHits)); OnPropertyChanged(nameof(ExtraHitCount)); OnPropertyChanged(nameof(MoreText));
         OnPropertyChanged(nameof(ExtraPreviewHitCount)); OnPropertyChanged(nameof(HasMorePreviewHits)); OnPropertyChanged(nameof(PreviewMoreText));
@@ -285,6 +300,15 @@ public sealed partial class FileResultViewModel : ObservableObject
     }
 
     /// <summary>Last-modified timestamp, loaded lazily on first access.</summary>
+    public string CardDate
+    {
+        get
+        {
+            EnsureMetadataLoading();
+            return IsDirectory ? "Folder" : ModifiedUtc?.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.CurrentCulture) ?? "—";
+        }
+    }
+
     public string ModifiedText
     {
         get
@@ -381,6 +405,7 @@ public sealed partial class FileResultViewModel : ObservableObject
         }
 
         HitCount = _hits.Count;
+        if (previousCount == 0) OnPropertyChanged(nameof(NameMatch));
         if (previousCount == 0)
             FirstMatch = hits[0].LineContent.Trim();
         BestScore = bestScore;
@@ -399,6 +424,7 @@ public sealed partial class FileResultViewModel : ObservableObject
             OnPropertyChanged(nameof(ModifiedUtc));
             OnPropertyChanged(nameof(ModifiedSortTicks));
             OnPropertyChanged(nameof(ModifiedText));
+            OnPropertyChanged(nameof(CardDate));
             OnPropertyChanged(nameof(ModifiedDateGroup));
             OnPropertyChanged(nameof(ModifiedDateFacet));
         }
@@ -411,6 +437,11 @@ public sealed partial class FileResultViewModel : ObservableObject
         if (_refinementText.Length > 0) NotifyRefinedDisplayChanged();
         else if (IsExpanded || previousCount < CollapsedHitLimit)
             OnPropertyChanged(nameof(VisibleHits));
+        if (_refinementText.Length == 0)
+        {
+            if (IsExpanded || previousCount < 4) NotifyCardHitsChanged();
+            else OnPropertyChanged(nameof(CardMoreText));
+        }
         if (previousCount <= PreviewHitLimit)
             OnPropertyChanged(nameof(PreviewHits));
         if (!hadImageOcrPreview && _hasImageOcrPreview)
@@ -461,6 +492,7 @@ public sealed partial class FileResultViewModel : ObservableObject
 
         OnPropertyChanged(nameof(FullPath));
         OnPropertyChanged(nameof(FileName));
+        OnPropertyChanged(nameof(NameMatch));
         OnPropertyChanged(nameof(DisplayName));
         OnPropertyChanged(nameof(DisplayDirectory));
         OnPropertyChanged(nameof(Directory));
@@ -483,6 +515,7 @@ public sealed partial class FileResultViewModel : ObservableObject
         OnPropertyChanged(nameof(ModifiedUtc));
         OnPropertyChanged(nameof(ModifiedSortTicks));
         OnPropertyChanged(nameof(ModifiedText));
+        OnPropertyChanged(nameof(CardDate));
         OnPropertyChanged(nameof(ModifiedDateGroup));
         OnPropertyChanged(nameof(ModifiedDateFacet));
         OnPropertyChanged(nameof(FileTypeGroup));
@@ -492,6 +525,7 @@ public sealed partial class FileResultViewModel : ObservableObject
 
     partial void OnIsExpandedChanged(bool value)
     {
+        NotifyCardHitsChanged();
         OnPropertyChanged(nameof(VisibleHits));
         OnPropertyChanged(nameof(MoreText));
     }
@@ -683,6 +717,7 @@ public sealed partial class FileResultViewModel : ObservableObject
         OnPropertyChanged(nameof(SizeFacet));
         OnPropertyChanged(nameof(ModifiedUtc));
         OnPropertyChanged(nameof(ModifiedText));
+        OnPropertyChanged(nameof(CardDate));
         OnPropertyChanged(nameof(ModifiedSortTicks));
         OnPropertyChanged(nameof(ModifiedDateGroup));
         OnPropertyChanged(nameof(ModifiedDateFacet));

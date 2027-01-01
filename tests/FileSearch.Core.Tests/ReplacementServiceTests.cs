@@ -32,6 +32,67 @@ public sealed class ReplacementServiceTests : IDisposable
     private async Task<ReplacementBatchResult> Apply(ReplacementPlan plan) => await _service.ApplyAsync(plan, plan.Items.Where(item => item.CanApply).Select(item => item.Id).ToHashSet(), CancellationToken.None);
 
     [Fact]
+    public async Task SearchResultPreviewRechecksFileLimitsWithoutChangingExplicitWorkflowInputs()
+    {
+        var path = FilePath("a.txt");
+        await File.WriteAllTextAsync(path, "needle");
+        var request = Request() with
+        {
+            WalkerOptions = new() { MaxFileSizeBytes = 10 },
+            SourcePaths = [path],
+            RecheckSourceMetadata = true
+        };
+        Assert.True(Assert.Single((await Preview(request)).Items).CanApply);
+        await File.WriteAllTextAsync(path, "needle needle");
+        var skipped = Assert.Single((await Preview(request)).Items);
+        Assert.False(skipped.CanApply);
+        Assert.Contains("search filters", skipped.SkipReason);
+        var explicitPaths = await Preview(request with { RecheckSourceMetadata = false });
+        Assert.Equal(2, Assert.Single(explicitPaths.Items).ChangeCount);
+    }
+
+    [Fact]
+    public async Task DirectApplyOnlyTouchesCheckedPathsAndNeverExpandsAnEmptySelection()
+    {
+        var included = FilePath("included.txt");
+        var other = FilePath("other.txt");
+        await File.WriteAllTextAsync(included, "needle needle");
+        await File.WriteAllTextAsync(other, "needle");
+        var request = Request();
+        var empty = await _service.ApplySearchResultsAsync(request, [], CancellationToken.None);
+        Assert.Empty(empty.Outcomes);
+        Assert.False(Directory.Exists(_options.BackupDirectory));
+        var result = await _service.ApplySearchResultsAsync(request, [new(included, false), new(included, false)], CancellationToken.None);
+        Assert.True(Assert.Single(result.Outcomes).Succeeded);
+        Assert.Equal("thread thread", await File.ReadAllTextAsync(included));
+        Assert.Equal("needle", await File.ReadAllTextAsync(other));
+        Assert.Equal(1, (await _service.UndoAsync(CancellationToken.None)).SucceededCount);
+        Assert.Equal("needle needle", await File.ReadAllTextAsync(included));
+    }
+
+    [Fact]
+    public async Task DirectApplyRejectsFilesOutsideScopeAndReadOnlyFiles()
+    {
+        var folder = Directory.CreateDirectory(FilePath("folder")).FullName;
+        var locked = Path.Combine(folder, "locked.txt");
+        var outside = FilePath("outside.txt");
+        await File.WriteAllTextAsync(locked, "needle");
+        await File.WriteAllTextAsync(outside, "needle");
+        File.SetAttributes(locked, FileAttributes.ReadOnly);
+        try
+        {
+            var result = await _service.ApplySearchResultsAsync(Request() with { Roots = [folder] },
+                [new(locked, false), new(outside, false)], CancellationToken.None);
+            Assert.Equal(0, result.SucceededCount);
+            Assert.Contains(result.Outcomes, item => item.Message.Contains("Read-only"));
+            Assert.Contains(result.Outcomes, item => item.Message.Contains("outside"));
+            Assert.Equal("needle", await File.ReadAllTextAsync(locked));
+            Assert.Equal("needle", await File.ReadAllTextAsync(outside));
+        }
+        finally { File.SetAttributes(locked, FileAttributes.Normal); }
+    }
+
+    [Fact]
     public async Task LiteralPreviewDoesNotWriteAndApplyUndoSurviveRestart()
     {
         var path = FilePath("a.txt"); await File.WriteAllTextAsync(path, "Needle\r\nneedle\nNEEDLE\r");
@@ -120,6 +181,21 @@ public sealed class ReplacementServiceTests : IDisposable
         var result = await _service.UndoAsync(CancellationToken.None);
         Assert.Equal(0, result.SucceededCount); Assert.Equal("external edit", await File.ReadAllTextAsync(path));
         Assert.NotEmpty(Directory.GetFiles(_options.BackupDirectory, "*.original", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task UnsupportedFileIsSkippedWithoutOpeningItsContents()
+    {
+        var path = FilePath("asset.ico");
+        await File.WriteAllTextAsync(path, "needle");
+        using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var skip = Assert.Single((await Preview()).Items);
+            Assert.False(skip.CanApply);
+            Assert.Contains("supported for text", skip.SkipReason);
+        }
+        var allowed = Request() with { AdditionalTextExtensions = new HashSet<string> { ".ico" } };
+        Assert.True(Assert.Single((await Preview(allowed)).Items).CanApply);
     }
 
     [Fact]

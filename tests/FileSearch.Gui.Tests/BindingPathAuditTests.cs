@@ -25,6 +25,7 @@ public sealed class BindingPathAuditTests
     {
         typeof(FileResultViewModel),
         typeof(ReplacementItemViewModel),
+        typeof(FileSearch.Core.Replacement.ReplacementChange),
         typeof(Hit),
         typeof(IndexValidationDriftInfo),
         typeof(IndexRootHealthInfo),

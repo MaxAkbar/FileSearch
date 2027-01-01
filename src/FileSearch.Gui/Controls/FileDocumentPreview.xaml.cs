@@ -63,6 +63,19 @@ public partial class FileDocumentPreview : System.Windows.Controls.UserControl
         };
     }
 
+    // The main results pane supplies a persistent file header for both tabs.
+    public bool IsResultPane
+    {
+        get => DockPanel.GetDock(DocumentActions) == Dock.Bottom;
+        set
+        {
+            FileNameLabel.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+            DocumentPanel.SetResourceReference(BackgroundProperty, value ? "Atlas.SurfaceBrush" : "Atlas.PaperBrush");
+            if (value) Body.Margin = new Thickness(12, 5, 12, 0);
+            DockPanel.SetDock(DocumentActions, value ? Dock.Bottom : Dock.Top);
+        }
+    }
+
     public FileResultViewModel? Result { get => (FileResultViewModel?)GetValue(ResultProperty); set => SetValue(ResultProperty, value); }
     public Hit? PreferredHit { get => (Hit?)GetValue(PreferredHitProperty); set => SetValue(PreferredHitProperty, value); }
     public string FallbackText { get => (string)GetValue(FallbackTextProperty); set => SetValue(FallbackTextProperty, value); }
@@ -120,7 +133,10 @@ public partial class FileDocumentPreview : System.Windows.Controls.UserControl
             string.Equals(_databaseSourcePath, Result?.FullPath, StringComparison.OrdinalIgnoreCase);
         Stop(keepDatabase);
         _document = null;
-        PageControls.Visibility = ZoomControls.Visibility = PartSelector.Visibility = AnimationButton.Visibility = Visibility.Collapsed;
+        ZoomFitButton.Content = "Fit";
+        ZoomFitButton.ToolTip = "Fit image to preview";
+        System.Windows.Automation.AutomationProperties.SetName(ZoomFitButton, "Fit image");
+        TextWrapToggle.Visibility = PageControls.Visibility = ZoomControls.Visibility = PartSelector.Visibility = AnimationButton.Visibility = Visibility.Collapsed;
         var result = Result;
         if (result is null) { PreviewState = "Empty"; FileNameLabel.Text = Summary.Text = ""; Status.Text = "Select a result to preview the file."; return; }
         _load = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -296,7 +312,7 @@ public partial class FileDocumentPreview : System.Windows.Controls.UserControl
             ShowLineNumbers = true,
             FontFamily = new System.Windows.Media.FontFamily("Consolas"),
             FontSize = 13,
-            WordWrap = true,
+            WordWrap = !IsResultPane || TextWrapToggle.IsChecked == true,
             Text = text,
             SyntaxHighlighting = definition,
             Background = System.Windows.Media.Brushes.WhiteSmoke,
@@ -319,7 +335,19 @@ public partial class FileDocumentPreview : System.Windows.Controls.UserControl
         editor.Loaded += (_, _) => SystemParameters.StaticPropertyChanged += OnSystemPaletteChanged;
         editor.Unloaded += (_, _) => SystemParameters.StaticPropertyChanged -= OnSystemPaletteChanged;
         System.Windows.Automation.AutomationProperties.SetName(editor, "Read-only file contents");
+        if (IsResultPane && _document?.Kind == DocumentPreviewKind.Text)
+        {
+            TextWrapToggle.Visibility = ZoomControls.Visibility = Visibility.Visible;
+            ZoomFitButton.ToolTip = "Reset text size";
+            System.Windows.Automation.AutomationProperties.SetName(ZoomFitButton, "Reset text size");
+            _zoom = 1;
+        }
         Body.Content = editor;
+    }
+
+    private void OnTextWrapClick(object sender, RoutedEventArgs e)
+    {
+        if (Body.Content is TextEditor editor) editor.WordWrap = TextWrapToggle.IsChecked == true;
     }
 
     private void ShowFallback(string message) => ShowText(message +
@@ -408,6 +436,7 @@ public partial class FileDocumentPreview : System.Windows.Controls.UserControl
     private void OnZoomOut(object sender, RoutedEventArgs e) => SetZoom(_zoom / 1.25);
     private void OnFit(object sender, RoutedEventArgs e)
     {
+        if (Body.Content is TextEditor) { SetZoom(1); return; }
         _fitImage = true;
         if (Body.Content is ScrollViewer scroll) FitImage(scroll);
     }
@@ -422,6 +451,13 @@ public partial class FileDocumentPreview : System.Windows.Controls.UserControl
     }
     private void SetZoom(double value)
     {
+        if (IsResultPane && Body.Content is TextEditor editor)
+        {
+            _zoom = Math.Clamp(value, 0.65, 2.5);
+            editor.FontSize = 13 * _zoom;
+            ZoomFitButton.Content = _zoom == 1 ? "Fit" : $"{_zoom:P0}";
+            return;
+        }
         if (_imageBox is null || _document?.Image is not { } image) return;
         _fitImage = false;
         _zoom = Math.Clamp(value, 0.01, Math.Max(4, _fitScale * 4));

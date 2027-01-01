@@ -20,7 +20,12 @@ public sealed record ReplacementRequest(
     IReadOnlySet<string>? AdditionalTextExtensions = null,
     IReadOnlyList<string>? SourcePaths = null,
     string? RecoveryGroupId = null,
-    string? RecoveryGroupName = null);
+    string? RecoveryGroupName = null)
+{
+    // Search results must still meet the search filters. Explicit workflow inputs
+    // are independent of those filters.
+    public bool RecheckSourceMetadata { get; init; }
+}
 
 public sealed record ReplacementChange(string Location, string Before, string After);
 
@@ -37,6 +42,10 @@ public sealed record ReplacementItem(
 {
     public bool CanApply => SkipReason is null && ChangeCount > 0;
 }
+
+// An explicit checked result can be applied without first building a batch of comparisons.
+public sealed record ReplacementSource(string Path, bool IsDirectory, ReplacementItem? Preview = null,
+    long? SizeBytes = null, DateTime? ModifiedUtc = null);
 
 public sealed record ReplacementPlan(ReplacementRequest Request, IReadOnlyList<ReplacementItem> Items);
 public sealed record ReplacementOutcome(string Path, bool Succeeded, string Message, string? NewPath = null, bool IsDirectory = false);
@@ -59,6 +68,7 @@ public sealed record ReplacementOptions
 public interface IReplacementService
 {
     Task<ReplacementPlan> PreviewAsync(ReplacementRequest request, CancellationToken cancellationToken);
+    Task<ReplacementBatchResult> ApplySearchResultsAsync(ReplacementRequest request, IReadOnlyList<ReplacementSource> checkedResults, CancellationToken cancellationToken);
     Task<ReplacementBatchResult> ApplyAsync(ReplacementPlan plan, IReadOnlySet<string> checkedItemIds, CancellationToken cancellationToken);
     Task<ReplacementBatchResult> UndoAsync(CancellationToken cancellationToken);
     Task<bool> CanUndoAsync(CancellationToken cancellationToken);

@@ -3,12 +3,50 @@ using FileSearch.Core.Databases;
 using FileSearch.Core.Engine;
 using FileSearch.Core.Extractors;
 using FileSearch.Core.Queries;
+using FileSearch.Gui.Settings;
 using FileSearch.Gui.ViewModels;
 
 namespace FileSearch.Gui.Tests;
 
 public sealed class SearchGuidanceViewModelTests
 {
+    [Fact]
+    public void SearchOptionsResetClearsFiltersAndKeepsTheQueryAndLocation()
+    {
+        Run((_, vm) =>
+        {
+            vm.SearchPath = @"C:\Projects\Atlas";
+            vm.QueryText = "launch plan";
+            vm.FileNamePattern = "*.md";
+            vm.ExcludeFileNamePattern = "old*";
+            vm.SkipUnknownFileTypes = true;
+            vm.AdditionalPlainTextExtensions = ".tmpl";
+            vm.MinSizeKB = 3;
+            vm.MaxSizeKB = 30;
+            vm.ChangedAfter = DateTime.Today.AddDays(-3);
+            vm.ChangedBefore = DateTime.Today;
+            var saved = vm.CreateSavedSearch();
+            Assert.True(saved.ModifiedAfterEnabled && saved.ModifiedBeforeEnabled);
+            Assert.Equal(DateTime.Today.AddDays(-3), saved.ModifiedAfter);
+            Assert.Equal(DateTime.Today, saved.ModifiedBefore);
+
+            vm.ResetSearchOptionsCommand.Execute(null);
+
+            Assert.Equal(@"C:\Projects\Atlas", vm.SearchPath);
+            Assert.Equal("launch plan", vm.QueryText);
+            Assert.Empty(vm.FileNamePattern);
+            Assert.Empty(vm.ExcludeFileNamePattern);
+            Assert.False(vm.SkipUnknownFileTypes);
+            Assert.Empty(vm.AdditionalPlainTextExtensions);
+            Assert.Equal(0, vm.MinSizeKB);
+            Assert.Equal(0, vm.MaxSizeKB);
+            Assert.Null(vm.ChangedAfter);
+            Assert.Null(vm.ChangedBefore);
+            Assert.False(vm.ModifiedAfterEnabled);
+            Assert.False(vm.ModifiedBeforeEnabled);
+        });
+    }
+
     [Fact]
     public void GuidanceUpdatesWithInputsAndPresetsKeepTheQueryAndOtherLimits()
     {
@@ -48,6 +86,35 @@ public sealed class SearchGuidanceViewModelTests
             Assert.Equal("john smith", vm.QueryText);
             Assert.Contains(nameof(vm.QueryMeaningText), changes);
             Assert.Contains(nameof(vm.SearchScopeText), changes);
+        });
+    }
+
+    [Fact]
+    public void SearchSummaryTracksTheFolderOrIndexedSelectionAndRecursion()
+    {
+        Run((_, vm) =>
+        {
+            vm.SearchPath = @"C:\Projects\Atlas\";
+            vm.IncludeSubfolders = true;
+            Assert.Equal("Searching contents in Atlas and its subfolders", vm.SearchContextText);
+            var changes = new List<string?>();
+            vm.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+            vm.IncludeSubfolders = false;
+            Assert.Contains(nameof(vm.SearchContextText), changes);
+            Assert.Equal("Searching contents in Atlas only", vm.SearchContextText);
+
+            vm.ApplyLocationScope(LocationScopeKind.SelectedIndexedLocations, [@"C:\Contracts"]);
+            Assert.Contains("1 selected indexed location", vm.SearchContextText);
+            vm.SelectedIndexedRoots.Add(@"D:\Reports");
+            Assert.Contains("2 selected indexed locations", vm.SearchContextText);
+            vm.SelectedLocationScope = LocationScopeKind.AllIndexedLocations;
+            Assert.Contains("all indexed locations", vm.SearchContextText);
+            Assert.DoesNotContain("Atlas", vm.SearchContextText);
+
+            vm.SearchPath = @"C:\";
+            Assert.Equal(@"Searching contents in C:\ only", vm.SearchContextText);
+            vm.SearchPath = "";
+            Assert.Equal("Choose a folder", vm.SearchContextText);
         });
     }
 

@@ -44,6 +44,11 @@ internal static class Program
         {
             try
             {
+                if (args.Contains("--settings-smoke"))
+                {
+                    await SettingsSmoke.RunAsync(_output);
+                    return;
+                }
                 if (args.Contains("--task-preview-baseline"))
                 {
                     await TaskPreviewBaseline.RunAsync(_output, args[2], args.Length > 3 ? int.Parse(args[3]) : 20, args.Contains("--include-ocr"));
@@ -106,7 +111,7 @@ internal static class Program
                 }
                 if (args.Contains("--replace-smoke"))
                 {
-                    await ReplacementSmoke.RunAsync(_output);
+                    await ReplacementSmoke.RunAsync(_output, args.Contains("--time-preview"));
                     return;
                 }
                 if (args.Contains("--workflow-replace-smoke"))
@@ -322,11 +327,12 @@ internal static class Program
         window.Close();
     }
 
-    private sealed class ProbeVolumeIndex : IVolumeNameIndex
+    internal sealed class ProbeVolumeIndex : IVolumeNameIndex
     {
+        public IReadOnlyList<VolumeIndexCandidate> Candidates { get; init; } = [];
         public long CompletedTimestamp;
         public event EventHandler<VolumeIndexStatus>? StatusChanged { add { } remove { } }
-        public IReadOnlyList<VolumeIndexCandidate> GetCandidateVolumes() => [];
+        public IReadOnlyList<VolumeIndexCandidate> GetCandidateVolumes() => Candidates;
         public IReadOnlyList<VolumeIndexStatus> GetStatuses() => [];
         public Task StartTrackingAsync(IReadOnlyCollection<string> roots, CancellationToken token) => Task.CompletedTask;
         public Task<VolumeIndexStatus> BuildAsync(string root, VolumeBuildMethod method, CancellationToken token) => throw new NotSupportedException();

@@ -287,6 +287,27 @@ public sealed class ApplicationSettingsViewModelTests
     }
 
     [Fact]
+    public void AppearanceUsesTheThemeServiceAndClearsThePreviousCustomSelection()
+    {
+        var settings = new FakeSettingsService();
+        var themes = new FakeThemeService
+        {
+            Themes = [new CustomThemeInfo("Nord", "nord.json", @"C:\Themes\nord.json", AppTheme.Dark)]
+        };
+        var model = new ApplicationSettingsViewModel(settings, new StatusBarViewModel(), themeService: themes);
+        model.SelectedCustomTheme = model.CustomThemes.Single();
+        Assert.Equal("nord.json", themes.CurrentCustomThemeFileName);
+
+        model.SelectedTheme = AppTheme.VisualStudio;
+
+        Assert.Equal(AppTheme.VisualStudio, themes.CurrentTheme);
+        Assert.Equal(themes.CurrentTheme, model.SelectedTheme);
+        Assert.Null(model.SelectedCustomTheme);
+        Assert.Null(themes.CurrentCustomThemeFileName);
+        Assert.Equal(1, themes.SetThemeCallCount);
+    }
+
+    [Fact]
     public void UseBuiltInThemeClearsCustomThemeSelection()
     {
         var settings = new FakeSettingsService();

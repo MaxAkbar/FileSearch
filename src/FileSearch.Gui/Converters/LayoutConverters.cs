@@ -9,6 +9,15 @@ using Binding = System.Windows.Data.Binding;
 
 namespace FileSearch.Gui.Converters;
 
+public sealed class RadioSelectionConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        Equals(value, parameter);
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is true ? parameter : Binding.DoNothing;
+}
+
 /// <summary>
 /// Result-group header summary ("4 files · 5 matches"). Bound as a
 /// MultiBinding over the group's <c>Items</c> and <c>ItemCount</c> so the
@@ -109,4 +118,21 @@ public sealed class InverseBoolToVisibilityConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         Binding.DoNothing;
+}
+
+/// <summary>Keep the selected root in the label and the full path in the tooltip.</summary>
+public sealed class ResultFolderLabelConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (values[0] is not string label) return string.Empty;
+        if (values[1] is not string root || string.IsNullOrWhiteSpace(root) || values[2] is not true) return label;
+        root = Path.TrimEndingDirectorySeparator(root);
+        var parent = Path.GetDirectoryName(root);
+        return parent is not null && ReplacementViewModel.Within(label, root)
+            ? label[parent.Length..].TrimStart(Path.DirectorySeparatorChar) : label;
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
 }

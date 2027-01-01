@@ -15,14 +15,14 @@ internal static class OfficeContentReplacer
 
     public static bool Supports(string path) => Path.GetExtension(path).ToLowerInvariant() is ".docx" or ".xlsx" or ".pptx";
 
-    public static ContentReplacement Replace(string path, byte[] bytes, ReplacementMatcher matcher, bool includeFormulas)
+    public static ContentReplacement Replace(string path, byte[] bytes, ReplacementMatcher matcher, bool includeFormulas, bool previewOnly)
     {
         var extension = Path.GetExtension(path).ToLowerInvariant();
-        using var memory = new MemoryStream();
-        memory.Write(bytes);
+        using var memory = previewOnly ? new MemoryStream(bytes, writable: false) : new MemoryStream();
+        if (!previewOnly) memory.Write(bytes);
         var count = 0;
         var changes = new List<ReplacementChange>();
-        using (var archive = new ZipArchive(memory, ZipArchiveMode.Update, leaveOpen: true))
+        using (var archive = new ZipArchive(memory, previewOnly ? ZipArchiveMode.Read : ZipArchiveMode.Update, leaveOpen: true))
         {
             if (archive.Entries.Any(entry => entry.FullName.StartsWith("_xmlsignatures/", StringComparison.OrdinalIgnoreCase)))
                 throw new NotSupportedException("Signed Office documents cannot be replaced.");
@@ -39,7 +39,7 @@ internal static class OfficeContentReplacer
             }
 
             if (extension == ".xlsx")
-                count = ReplaceWorkbook(archive, matcher, includeFormulas, changes);
+                count = ReplaceWorkbook(archive, matcher, includeFormulas, changes, previewOnly);
             else
             {
                 foreach (var entry in xmlParts)
@@ -91,17 +91,18 @@ internal static class OfficeContentReplacer
                             partCount += ReplaceRuns(texts.ToArray(), matcher, $"{entry.FullName}, paragraph {paragraphNumber}", changes);
                         }
                     }
-                    if (partCount > 0) Write(entry, xml);
+                    if (!previewOnly && partCount > 0) Write(entry, xml);
                     count += partCount;
                 }
             }
         }
+        if (previewOnly) return new(bytes, count, changes);
         var output = count == 0 ? bytes : memory.ToArray();
         if (count > 0) ValidatePackage(path, bytes, output);
         return new(output, count, changes);
     }
 
-    private static int ReplaceWorkbook(ZipArchive archive, ReplacementMatcher matcher, bool includeFormulas, List<ReplacementChange> changes)
+    private static int ReplaceWorkbook(ZipArchive archive, ReplacementMatcher matcher, bool includeFormulas, List<ReplacementChange> changes, bool previewOnly)
     {
         var stringsEntry = archive.GetEntry("xl/sharedStrings.xml");
         var strings = stringsEntry is null ? Array.Empty<XElement>() : Read(stringsEntry).Root!.Elements(Sheet + "si").ToArray();
@@ -164,10 +165,10 @@ internal static class OfficeContentReplacer
                 }
                 partCount += changed;
             }
-            if (partCount > 0) Write(entry, xml);
+            if (!previewOnly && partCount > 0) Write(entry, xml);
             count += partCount;
         }
-        if (formulasChanged)
+        if (!previewOnly && formulasChanged)
         {
             var calculation = workbook.Root!.Element(Sheet + "calcPr");
             if (calculation is null)

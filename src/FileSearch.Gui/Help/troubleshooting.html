@@ -66,7 +66,7 @@
             <ul class="plain-list">
                 <li>Add a file name pattern, such as <code>*.cs;*.xaml</code>, to avoid scanning unrelated files.</li>
                 <li>Disable Office/PDF extraction and Image OCR if you only need text/source files.</li>
-                <li>Lower the scanned-PDF page limit in <strong>File &gt; Settings</strong> if OCR is spending too long on large scanned PDFs. Disable Image OCR for indexed locations that contain many image-heavy documents when you only need native text.</li>
+                <li>Lower the scanned-PDF page limit in <strong>File &gt; Settings &gt; OCR</strong> if OCR is spending too long on large scanned PDFs. Disable Image OCR for indexed locations that contain many image-heavy documents when you only need native text.</li>
                 <li>Enable Skip unknown file types when scanning folders with many binaries.</li>
                 <li>Add date or size filters to avoid very old, very small, or very large files.</li>
                 <li>Cancel the current search if the scope is too broad, then start again with tighter filters.</li>
@@ -93,7 +93,7 @@
 
             <h2>Background Indexer Is Not Running</h2>
             <ul class="plain-list">
-                <li>Open <strong>File &gt; Settings</strong> and enable <strong>Keep index updated after closing window</strong> if you want indexing to continue after the search window closes.</li>
+                <li>Open <strong>File &gt; Settings &gt; Indexing</strong> and enable <strong>Keep index updated after closing window</strong> if you want indexing to continue after the search window closes.</li>
                 <li>Enable <strong>Start background indexer when Windows starts</strong> if you want the tray indexer to start after sign-in. It does not run before sign-in and is not a Windows Service.</li>
                 <li>If you used the tray icon's <strong>Exit</strong> command, start FileSearch again to restart indexing.</li>
                 <li>If indexing is paused from the tray or <strong>Index</strong> menu, choose <strong>Resume</strong>.</li>
@@ -115,7 +115,7 @@
 
             <h2>Drive Name Results Are Missing or Stale</h2>
             <ul class="plain-list">
-                <li>Check <strong>File &gt; Settings &gt; Drive file-name index</strong>. Only local fixed NTFS drives are supported; enable the drive and let its build finish.</li>
+                <li>Check <strong>File &gt; Settings &gt; Indexing &gt; Drive file-name index</strong>. Only local fixed NTFS drives are supported; enable the drive and let its build finish.</li>
                 <li>A folder scan skips unreadable folders. The administrator scan can include more names, but later unelevated updates in unreadable folders may remain incomplete.</li>
                 <li>A recreated or expired journal needs a rebuild. A drive without a journal does not update live; use <strong>Rebuild</strong> to refresh its snapshot.</li>
                 <li>Quick Search uses a bounded live metadata scan on drives without a ready index, so that fallback may miss names in a large drive.</li>

@@ -30,6 +30,8 @@ using FileSearch.WindowsOcr;
 
 namespace FileSearch.Gui.ViewModels;
 
+public enum SearchRunState { Idle, Searching, Stopped, Finished, Partial, Failed }
+
 public sealed partial class SearchTargetOption : ObservableObject
 {
     public SearchTargetOption(SearchTarget value, string displayName)
@@ -61,7 +63,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
     private const int WholeFileContextLines = 20_000;
 
     public const double MinimumPreviewPaneWidth = 300;
-    public const double MaximumPreviewPaneWidth = 720;
+    public const double MaximumPreviewPaneWidth = 2400;
 
     private readonly ISearcher _searcher;
     private readonly IExtractorRegistry _extractorRegistry;
@@ -164,6 +166,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
             if (_history.RecentPaths.Count > 0) SearchPath = _history.RecentPaths[0];
         }
         _history.UpdateActiveScope(FileNamePattern);
+        PropertyChanged += OnSearchInputChanged;
 
         _isInitialized = true;
     }
@@ -277,14 +280,83 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
         set => SetProperty(ref _additionalPlainTextExtensions, value);
     }
 
-    // --- date filters (Dates tab) ---
+    // Saved searches store each date and its enabled flag separately.
+    [NotifyPropertyChangedFor(nameof(ChangedAfter))]
     [ObservableProperty] private bool _modifiedAfterEnabled;
+    [NotifyPropertyChangedFor(nameof(ChangedAfter))]
     [ObservableProperty] private DateTime _modifiedAfter = DateTime.Today.AddDays(-7);
+    [NotifyPropertyChangedFor(nameof(ChangedBefore))]
     [ObservableProperty] private bool _modifiedBeforeEnabled;
+    [NotifyPropertyChangedFor(nameof(ChangedBefore))]
     [ObservableProperty] private DateTime _modifiedBefore = DateTime.Today;
 
+    public DateTime? ChangedAfter
+    {
+        get => ModifiedAfterEnabled ? ModifiedAfter : null;
+        set
+        {
+            if (value.HasValue) ModifiedAfter = value.Value;
+            ModifiedAfterEnabled = value.HasValue;
+        }
+    }
+
+    public DateTime? ChangedBefore
+    {
+        get => ModifiedBeforeEnabled ? ModifiedBefore : null;
+        set
+        {
+            if (value.HasValue) ModifiedBefore = value.Value;
+            ModifiedBeforeEnabled = value.HasValue;
+        }
+    }
+
     // --- runtime state ---
-    [ObservableProperty] private bool _isSearching;
+    private SearchRunState _runState;
+    private bool _inputsChangedDuringSearch;
+
+    public SearchRunState RunState
+    {
+        get => _runState;
+        private set
+        {
+            var wasSearching = IsSearching;
+            if (!SetProperty(ref _runState, value)) return;
+            NotifyEmptyResultsChanged();
+            if (wasSearching != IsSearching)
+            {
+                OnPropertyChanged(nameof(IsSearching));
+                OnPropertyChanged(nameof(VisibleResultsText));
+                NotifySearchSetupCommandsChanged();
+            }
+        }
+    }
+
+    public bool IsSearching
+    {
+        get => RunState == SearchRunState.Searching;
+        set => RunState = value ? SearchRunState.Searching : SearchRunState.Idle;
+    }
+
+    // Result sorting and filtering affect the view only. A changed search input
+    // invalidates the entire path snapshot, even if edited during a running scan.
+    private void OnSearchInputChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(QueryText) or nameof(SearchPath) or nameof(SelectedLocationScope)
+            or nameof(CurrentSearchTargets) or nameof(SearchMode) or nameof(MatchCase) or nameof(UseQuickSearchMatching)
+            or nameof(FileNamePattern) or nameof(ExcludeFileNamePattern) or nameof(IncludeSubfolders)
+            or nameof(EnableDocumentExtraction) or nameof(EnableImageOcr) or nameof(UseIndex)
+            or nameof(SkipUnknownFileTypes) or nameof(AdditionalPlainTextExtensions)
+            or nameof(MinSizeKB) or nameof(MaxSizeKB) or nameof(ModifiedAfterEnabled) or nameof(ModifiedBeforeEnabled)
+            or nameof(ModifiedAfter) or nameof(ModifiedBefore))
+            InvalidateCompletedSearch();
+    }
+
+    private void InvalidateCompletedSearch()
+    {
+        if (IsSearching) _inputsChangedDuringSearch = true;
+        else RunState = SearchRunState.Idle;
+    }
+
     [ObservableProperty] private bool _hasSemanticResults;
     [ObservableProperty] private int _totalHits;
 
@@ -300,7 +372,8 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isResultSortAndGroupVisible;
     [ObservableProperty] private bool _isCompactResultLayout;
     [ObservableProperty] private string _folderFacetFilterText = string.Empty;
-    [ObservableProperty] private double _previewPaneWidth = 468;
+    // Zero follows the window until the user moves the splitter.
+    [ObservableProperty] private double _previewPaneWidth;
     [ObservableProperty] private int _selectedDetailsTabIndex;
     [ObservableProperty] private ResultSortOption? _selectedSortOption;
     [ObservableProperty] private ResultGroupOption? _selectedGroupOption;
@@ -323,6 +396,8 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
 
     partial void OnRefinementQueryChanged(string value)
     {
+        OnPropertyChanged(nameof(HasResultFilters));
+        OnPropertyChanged(nameof(FiltersLabel));
         // Refreshing the view rescans every hit of every file; debounce so
         // fast typing pays once. Clearing applies immediately.
         _refinementDebounceCts?.Cancel();
@@ -370,6 +445,8 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
     private void NotifyFilesViewChanged()
     {
         RefreshResultGroupStates();
+        NotifyEmptyResultsChanged();
+        OnPropertyChanged(nameof(VisibleResultsText));
         OnPropertyChanged(nameof(FilesVisible));
         ExportResultsCommand.NotifyCanExecuteChanged();
         CopyGroundedAnswerCommand.NotifyCanExecuteChanged();
@@ -377,6 +454,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
 
     private void OnFilesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        if (!IsSearching) NotifyEmptyResultsChanged();
         OnPropertyChanged(nameof(FilesVisible));
         ExportResultsCommand.NotifyCanExecuteChanged();
         CopyGroundedAnswerCommand.NotifyCanExecuteChanged();
@@ -392,6 +470,13 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private void ClearRefinement() => RefinementQuery = string.Empty;
+
+    [RelayCommand]
+    private void ClearResultFilters()
+    {
+        ClearRefinement();
+        ClearResultFacets();
+    }
 
     [RelayCommand]
     private void ClearResultFacets()
@@ -531,6 +616,8 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
     public bool IsGroupedByFolder => SelectedGroupOption?.Value == ResultGroupMode.Folder && !_resultGroupingDeferred;
 
     public bool HasPreviewLines => PreviewLines.Count > 0;
+    public IReadOnlyList<PreviewLineViewModel> MatchRows =>
+        IsWholeFilePreview || !HasPreviewMatches ? PreviewLines : _previewMatchLines;
 
     public int PreviewMatchCount => _previewMatchLines.Length;
 
@@ -598,6 +685,47 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
     public bool HasActiveResultFacets => ActiveResultFacetChips.Count > 0;
 
     public int ActiveResultFacetCount => ActiveResultFacetChips.Count;
+    private int FilterCount => ActiveResultFacetCount + (string.IsNullOrWhiteSpace(RefinementQuery) ? 0 : 1);
+    public bool HasResultFilters => FilterCount > 0;
+    public string FiltersLabel => HasResultFilters ? $"Filters ({FilterCount})" : "Filters";
+
+    public bool ShowResultsEmptyState => !IsSearching && FilesVisible == 0;
+    public string EmptyResultsTitle => HasResultFilters && Files.Count > 0 ? "No results match your filters" : RunState switch
+    {
+        SearchRunState.Idle => "What are you looking for?",
+        SearchRunState.Failed => "Check the search",
+        SearchRunState.Stopped => "Search stopped",
+        _ => "Nothing found"
+    };
+    public string EmptyResultsHint => HasResultFilters && Files.Count > 0 ? "Clear the filters to see your search results." : RunState switch
+    {
+        SearchRunState.Idle => "Type a word, a phrase or part of a file name, then press Enter.",
+        SearchRunState.Failed => "Check the query and folder, then try again.",
+        SearchRunState.Stopped => "Run Search again to check all files.",
+        _ => "Try fewer words, another folder, or fewer limits in Search options."
+    };
+
+    private void NotifyEmptyResultsChanged()
+    {
+        OnPropertyChanged(nameof(ShowResultsEmptyState));
+        OnPropertyChanged(nameof(EmptyResultsTitle));
+        OnPropertyChanged(nameof(EmptyResultsHint));
+    }
+
+    public string VisibleResultsText
+    {
+        get
+        {
+            // Never walk the result set per streamed hit.
+            if (IsSearching || !HasResultFilters && FilesMatched > 0)
+                return $"{ResultsHeadlineText} {ResultsSublineText}".TrimEnd();
+            int count = FilesVisible;
+            if (count == 0 && RunState == SearchRunState.Idle && !HasResultFilters) return ResultsContextText;
+            if (!IsContentSearch) return $"{count:N0} {(count == 1 ? "item" : "items")}";
+            int hits = VisibleResultFiles().Sum(file => file.HitCount);
+            return $"{hits:N0} {(hits == 1 ? "match" : "matches")} in {count:N0} {(count == 1 ? ResultItemNounSingular : ResultItemNounPlural)}";
+        }
+    }
 
     public bool IsComfortableResultLayout => !IsCompactResultLayout;
 
@@ -643,7 +771,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
             ? $"Folder: {FolderLeafName(SelectedFolderFacet!.Label)}"
             : "Folder";
 
-    public string ModifiedFacetButtonText => FacetButtonText("Date", SelectedModifiedFacet);
+    public string ModifiedFacetButtonText => FacetButtonText("Modified", SelectedModifiedFacet);
 
     public string SourceFacetButtonText => FacetButtonText("Source", SelectedSourceFacet);
 
@@ -782,8 +910,11 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CurrentPreviewHit));
     }
 
-    partial void OnIsWholeFilePreviewChanged(bool value) =>
+    partial void OnIsWholeFilePreviewChanged(bool value)
+    {
         OnPropertyChanged(nameof(WholeFileToggleText));
+        OnPropertyChanged(nameof(MatchRows));
+    }
 
     private void RebuildPreviewLines()
     {
@@ -799,6 +930,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
             : _previewMatchLines.FirstOrDefault();
 
         OnPropertyChanged(nameof(HasPreviewLines));
+        OnPropertyChanged(nameof(MatchRows));
         OnPropertyChanged(nameof(PreviewMatchCount));
         OnPropertyChanged(nameof(HasPreviewMatches));
         OnPropertyChanged(nameof(PreviewMatchPositionText));
@@ -840,6 +972,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
 
     partial void OnPreviewPaneWidthChanged(double value)
     {
+        if (value == 0) return;
         var clamped = Math.Clamp(value, MinimumPreviewPaneWidth, MaximumPreviewPaneWidth);
         if (Math.Abs(value - clamped) > 0.1)
         {
@@ -914,7 +1047,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
         NotifySearchTargetsChanged();
     }
 
-    private void SetSearchTargets(IEnumerable<SearchTarget> targets)
+    internal void SetSearchTargets(IEnumerable<SearchTarget> targets)
     {
         var selectedTargets = targets.ToHashSet();
         if (selectedTargets.Count == 0)
@@ -940,6 +1073,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ResultsSummaryText));
         OnPropertyChanged(nameof(ResultsContextText));
         OnPropertyChanged(nameof(ResultsHeadlineText));
+        OnPropertyChanged(nameof(VisibleResultsText));
         OnPropertyChanged(nameof(ResultsSublineText));
         NotifySearchGuidanceChanged();
     }
@@ -1023,15 +1157,17 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
 
     /// <summary>"+" on Saved searches: keep the current query and options without running them.</summary>
     [RelayCommand]
-    private void SaveCurrentSearch()
+    private void SaveCurrentSearch() => SaveSearch(CreateSavedSearch());
+
+    internal void SaveSearch(SavedSearchSettings search)
     {
-        if (string.IsNullOrWhiteSpace(QueryText))
+        if (string.IsNullOrWhiteSpace(search.QueryText))
         {
             _status.Text = "Type a query before saving a search.";
             return;
         }
 
-        _history.RecordSearch(CreateSavedSearch());
+        _history.RecordSearch(search);
         _status.Text = "Saved search.";
     }
 
@@ -1044,20 +1180,28 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void SetCompactResultLayout() => IsCompactResultLayout = true;
 
-    /// <summary>Restores the matching options to their defaults ("Reset to defaults"
-    /// in the search options panel). Scope, patterns, and facets are left alone.</summary>
+    /// <summary>Reset the search options while keeping the locations, query and result facets.</summary>
     [RelayCommand]
     private void ResetSearchOptions()
     {
         SetSearchTargets([SearchTarget.Content]);
         SearchMode = QueryMode.Unified;
         MatchCase = false;
-        IncludeSubfolders = true;
-        EnableDocumentExtraction = true;
         EnableImageOcr = false;
         UseIndex = false;
         SemanticMinimumScore = SemanticSearchOptions.DefaultMinimumScore;
         SemanticMaximumResults = SemanticSearchOptions.DefaultMaximumResults;
+        ResetFileFilters();
+    }
+
+    internal void ResetFileFilters()
+    {
+        IncludeSubfolders = true;
+        EnableDocumentExtraction = true;
+        SkipUnknownFileTypes = false;
+        FileNamePattern = ExcludeFileNamePattern = AdditionalPlainTextExtensions = string.Empty;
+        MinSizeKB = MaxSizeKB = 0;
+        ChangedAfter = ChangedBefore = null;
     }
 
     [RelayCommand]
@@ -1073,6 +1217,20 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
             return;
 
         QueryText = RemoveQueryChipText(QueryText, chip);
+    }
+
+    [RelayCommand]
+    private void CopyMatches()
+    {
+        if (SelectedFile is not { } file) return;
+        var lines = file.Hits.Select(hit =>
+        {
+            var location = SourceLocationFormatter.Format(hit.Anchor, hit.Locator);
+            if (location.Length == 0 && hit.LineNumber > 0) location = $"Line {hit.LineNumber:N0}";
+            return location.Length == 0 ? hit.LineContent : $"{location}: {hit.LineContent.Trim()}";
+        });
+        _fileLauncher.CopyToClipboard(string.Join(Environment.NewLine, lines));
+        _status.Text = "Copied matches.";
     }
 
     [RelayCommand(CanExecute = nameof(CanCopyPreview))]
@@ -1270,6 +1428,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
             return;
         }
 
+        InvalidateCompletedSearch();
         _filesByPath.Remove(oldPath);
         file.UpdatePath(result.NewPath);
         _filesByPath[result.NewPath] = file;
@@ -1302,6 +1461,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
             return;
         }
 
+        InvalidateCompletedSearch();
         _filesByPath.Remove(file.FullPath);
         RemovePinnedPath(file.FullPath);
         _history.RemoveFavoritePath(file.FullPath);
@@ -1371,6 +1531,8 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanSearch))]
     private async Task SearchAsync()
     {
+        IsSearchOptionsVisible = false;
+        RunState = SearchRunState.Idle;
         if (string.IsNullOrWhiteSpace(QueryText) || (IsFolderLocationScope && string.IsNullOrWhiteSpace(SearchPath)))
             return;
 
@@ -1418,11 +1580,14 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
+            RunState = SearchRunState.Failed;
             _status.Text = $"Invalid query: {ex.Message}";
             return;
         }
 
-        IsSearching = true;
+        _inputsChangedDuringSearch = false;
+        var outcome = SearchRunState.Failed;
+        RunState = SearchRunState.Searching;
         _status.Text = "Searching...";
         SetResultGroupingDeferred(true);
         SearchCommand.NotifyCanExecuteChanged();
@@ -1457,7 +1622,16 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
                 routing.ReportOutcome(resolution.Notice);
             }
             if (roots.Count == 0) { _status.Text = resolution.Notice; return; }
+            // Collect completeness on the producer thread. UI progress reports
+            // can arrive after the search has already finished.
+            int incomplete = string.IsNullOrEmpty(resolution.Notice) ? 0 : 1;
             IProgress<SearchProgress> progress = new Progress<SearchProgress>(UpdateProgressStatus);
+            void ReportProgress(SearchProgress update)
+            {
+                if (update.FilesFailed > 0 || update.FilesSkipped > 0)
+                    Interlocked.Exchange(ref incomplete, 1);
+                progress.Report(update);
+            }
             IProgress<string?> routeProgress = new Progress<string?>(message =>
             {
                 if (!IsSearching || !ReferenceEquals(_searchRouting, routing))
@@ -1472,8 +1646,15 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
             });
             var requests = searchTargets.Select(searchTarget => new SearchRequest(
                 quickMatching && searchTarget != SearchTarget.Content ? new QuickSearchNameQuery(searchText, matchCase) : query,
-                roots, walkerOptions[searchTarget], progress.Report, useIndex,
-                message => { routing.ReportStatus(searchTarget, message); routeProgress.Report(message); },
+                roots, walkerOptions[searchTarget], ReportProgress, useIndex,
+                message =>
+                {
+                    if (message.StartsWith("Partial:", StringComparison.OrdinalIgnoreCase) ||
+                        message.StartsWith("Could not read ", StringComparison.OrdinalIgnoreCase))
+                        Interlocked.Exchange(ref incomplete, 1);
+                    routing.ReportStatus(searchTarget, message);
+                    routeProgress.Report(message);
+                },
                 quickMatching && searchTarget != SearchTarget.Content ? null : searchText,
                 quickMatching && searchTarget != SearchTarget.Content ? null : mode,
                 searchTarget, semanticOptions, MatchFilePaths: quickMatching && searchTarget != SearchTarget.Content)).ToArray();
@@ -1556,8 +1737,11 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
             }
 
             await consumer.ConfigureAwait(true); // surface cancellation/errors
+            token.ThrowIfCancellationRequested();
             if (dedupLimitReached) routeStatus = "Partial: the 100,000 unique-hit limit was reached";
             UpdateHiddenHits(Interlocked.Read(ref hitsFound));
+            outcome = dedupLimitReached || HiddenHits > 0 || Volatile.Read(ref incomplete) != 0
+                ? SearchRunState.Partial : SearchRunState.Finished;
 
             stopwatch.Stop();
             ElapsedText = $"{stopwatch.Elapsed.TotalSeconds:0.00}s";
@@ -1567,6 +1751,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
         }
         catch (OperationCanceledException)
         {
+            outcome = SearchRunState.Stopped;
             routing.ReportOutcome("Canceled; results may be incomplete");
             stopwatch.Stop();
             ElapsedText = $"{stopwatch.Elapsed.TotalSeconds:0.00}s";
@@ -1574,6 +1759,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
+            outcome = SearchRunState.Failed;
             routing.ReportOutcome($"Search failed: {ex.Message}");
             stopwatch.Stop();
             _status.Text = $"Error: {ex.Message}";
@@ -1587,7 +1773,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
             if (!SetResultGroupingDeferred(false))
                 RefreshFilesView();
 
-            IsSearching = false;
+            RunState = _inputsChangedDuringSearch ? SearchRunState.Idle : outcome;
             RestoreHandoffSelection();
             NotifySearchCoverageChanged();
             SearchCommand.NotifyCanExecuteChanged();
@@ -1621,6 +1807,39 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
             var path = ReplacementViewModel.Remap(file.FullPath, oldPath, newPath, directory);
             if (!string.Equals(path, file.FullPath, StringComparison.Ordinal)) file.UpdatePath(path);
         }
+    }
+
+    // An interactive batch is scoped to the visible results. Drop stale rows
+    // locally and leave discovery of new matches to an explicit Search.
+    internal void DiscardReplacedResults(ReplacementBatchResult result)
+    {
+        var changed = result.Outcomes.Where(outcome => outcome.Succeeded)
+            .Select(outcome => outcome.NewPath ?? outcome.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (changed.Count == 0) return;
+        _suppressResultViewMaintenance = true;
+        try
+        {
+            for (int i = Files.Count - 1; i >= 0; i--)
+            {
+                var file = Files[i];
+                if (!changed.Contains(file.FullPath)) continue;
+                file.MetadataLoaded -= OnResultMetadataLoaded;
+                if (file == SelectedFile)
+                {
+                    SelectedFile = null;
+                    PreviewContent = string.Empty;
+                    ImageOcrPreview = null;
+                }
+                TotalHits = Math.Max(0, TotalHits - file.HitCount);
+                Files.RemoveAt(i);
+            }
+            _filesByPath.Clear();
+            foreach (var file in Files) _filesByPath[file.ResultKey] = file;
+            FilesMatched = Files.Count;
+        }
+        finally { _suppressResultViewMaintenance = false; }
+        RebuildFacetOptions();
+        RefreshFilesView();
     }
 
     internal async Task RefreshAfterReplacementAsync()
@@ -1905,7 +2124,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
         _status.Text = $"Scope set to {scope.Name}.";
     }
 
-    private SavedSearchSettings CreateSavedSearch()
+    internal SavedSearchSettings CreateSavedSearch()
     {
         var searchTargets = CurrentSearchTargets;
         var legacySearchTarget = searchTargets.Count == 2 &&
@@ -2049,6 +2268,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
         _searchCts?.Dispose();
         _previewCts?.Dispose();
         _refinementDebounceCts?.Dispose();
+        PropertyChanged -= OnSearchInputChanged;
         _history.FavoriteResults.CollectionChanged -= OnFavoriteResultsChanged;
         SelectedIndexedRoots.CollectionChanged -= OnSelectedIndexedRootsChanged;
         foreach (var row in LocationSelections) row.PropertyChanged -= OnLocationSelectionChanged;
@@ -2277,6 +2497,8 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ActiveResultFacetChips));
         OnPropertyChanged(nameof(HasActiveResultFacets));
         OnPropertyChanged(nameof(ActiveResultFacetCount));
+        OnPropertyChanged(nameof(HasResultFilters));
+        OnPropertyChanged(nameof(FiltersLabel));
         OnPropertyChanged(nameof(HasFileTypeFacetSelection));
         OnPropertyChanged(nameof(HasFolderFacetSelection));
         OnPropertyChanged(nameof(HasModifiedFacetSelection));
@@ -2352,7 +2574,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
             string.Equals(option.Value, value, StringComparison.OrdinalIgnoreCase)) ?? options.FirstOrDefault());
     }
 
-    private IEnumerable<FileResultViewModel> VisibleResultFiles() =>
+    internal IEnumerable<FileResultViewModel> VisibleResultFiles() =>
         FilesView.Cast<FileResultViewModel>();
 
     private bool IsPinned(string path) =>
@@ -3060,6 +3282,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
     partial void OnIncludeSubfoldersChanged(bool value)
     {
         OnPropertyChanged(nameof(SubfoldersSummary));
+        OnPropertyChanged(nameof(SearchContextText));
         OnPropertyChanged(nameof(SearchScopeText));
     }
 
@@ -3141,6 +3364,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
         _handoffSelection = null;
         OnPropertyChanged(nameof(ResultsContextText));
         OnPropertyChanged(nameof(ResultsHeadlineText));
+        OnPropertyChanged(nameof(VisibleResultsText));
         OnPropertyChanged(nameof(QueryMeaningText));
         RefreshQueryChips();
     }
@@ -3166,6 +3390,7 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(ResultsSummaryText));
         OnPropertyChanged(nameof(ResultsHeadlineText));
+        OnPropertyChanged(nameof(VisibleResultsText));
         OnPropertyChanged(nameof(ResultsSublineText));
     }
 
@@ -3173,10 +3398,14 @@ public sealed partial class SearchViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(ResultsSummaryText));
         OnPropertyChanged(nameof(ResultsHeadlineText));
+        OnPropertyChanged(nameof(VisibleResultsText));
         if (HiddenHits > 0)
             OnPropertyChanged(nameof(ResultsSublineText));
     }
 
-    partial void OnHiddenHitsChanged(long value) =>
+    partial void OnHiddenHitsChanged(long value)
+    {
         OnPropertyChanged(nameof(ResultsSublineText));
+        OnPropertyChanged(nameof(VisibleResultsText));
+    }
 }

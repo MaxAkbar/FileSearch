@@ -52,6 +52,10 @@ internal static class ResultRefinementSmoke
             var list = (ListBox)window.FindName("ResultsList");
             if (System.Windows.Automation.AutomationProperties.GetName(box) != "Filter current results" ||
                 !System.Windows.Automation.AutomationProperties.GetHelpText(box).Contains("match excerpts")) throw new InvalidOperationException("The result filter has no clear accessible purpose.");
+            var filter = (System.Windows.Controls.Primitives.ToggleButton)window.FindName("ResultsFiltersButton");
+            if (box.IsVisible) throw new InvalidOperationException("Filters must start collapsed.");
+            filter.IsChecked = true;
+            await Settle();
             box.Text = "annual renewal"; await Settle();
             if (search.FilesVisible != 1 || !ReferenceEquals(search.FilesView.Cast<FileResultViewModel>().Single(), target)) throw new InvalidOperationException("Filtering did not narrow the loaded results.");
             list.UpdateLayout();
@@ -62,11 +66,10 @@ internal static class ResultRefinementSmoke
             var tabs = Descendants(window).OfType<TabControl>().Single(control => System.Windows.Automation.AutomationProperties.GetName(control) == "Result preview views");
             tabs.SelectedIndex = 0; await Settle();
             if (!Descendants(tabs).OfType<TextBlock>().Any(block => Marked(block).Contains("annual renewal"))) throw new InvalidOperationException("The Matches pane did not highlight the result filter.");
-            var hint = Descendants(window).OfType<TextBlock>().Single(block => block.Text == "Exact text · current results only");
-            var area = (FrameworkElement)window.FindName("ResultsArea");
-            var hintBounds = hint.TransformToAncestor(window).TransformBounds(new Rect(hint.RenderSize));
-            if (!hint.IsVisible || hint.ActualHeight < 8 || hintBounds.Bottom > area.TransformToAncestor(window).Transform(new Point()).Y + 1)
-                throw new InvalidOperationException("The purpose hint is clipped or overlaps the result list.");
+            var bounds = box.TransformToAncestor(window).TransformBounds(new Rect(box.RenderSize));
+            if (!box.IsVisible || bounds.Bottom > list.TransformToAncestor(window).Transform(new Point()).Y + 1 ||
+                !Equals(filter.Content, "Filters (1)"))
+                throw new InvalidOperationException("The filter is clipped or its state is missing.");
             Save(window, Path.ChangeExtension(output, ".png"));
 
             search.SelectedGroupOption = search.ResultGroupOptions.Single(option => option.Value == ResultGroupMode.Folder);
@@ -80,6 +83,90 @@ internal static class ResultRefinementSmoke
             if (search.FilesVisible != 3 || target.VisibleHits.First().LineNumber != 1) throw new InvalidOperationException("Clearing refinement did not restore the original results.");
             if (!Descendants(list).OfType<TextBlock>().Any(block => Marked(block).Contains("invoice"))) throw new InvalidOperationException("Clearing refinement lost the primary search highlights.");
             if (Descendants(list).OfType<TextBlock>().Any(block => Marked(block).Contains("RenewalDocuments"))) throw new InvalidOperationException("Cleared refinement left stale path highlights.");
+            filter.IsChecked = false;
+            var atlas = Directory.CreateDirectory(Path.Combine(root, "Atlas")).FullName;
+            var planning = Directory.CreateDirectory(Path.Combine(atlas, "Planning")).FullName;
+            var data = Directory.CreateDirectory(Path.Combine(atlas, "Data")).FullName;
+            var code = Directory.CreateDirectory(Path.Combine(atlas, "Services")).FullName;
+            var first = Path.Combine(planning, "Launch notes.txt");
+            File.WriteAllLines(first, [
+                "Launch plan", "Project Atlas", "",
+                "This launch plan covers the four weeks before release and the first week after.", "",
+                "Confirm the launch plan with support, sales and legal by Monday at 10:00.",
+                "Post the launch plan checklist in the team channel every morning.",
+                "Log every change in the project tracker so the launch plan stays current."]);
+            File.WriteAllLines(Path.Combine(planning, "Release brief.md"), ["# Launch plan", "Review the launch plan with the team.", "Approve the launch plan on Friday."]);
+            File.WriteAllLines(Path.Combine(planning, "Kickoff.html"), ["<title>Launch plan</title>", "See the launch plan for owners and dates."]);
+            File.WriteAllLines(Path.Combine(data, "Project tracker.csv"), ["Name,Owner,Status", "Launch plan,Jordan,Active", "Launch plan review,Morgan,Open"]);
+            File.WriteAllText(Path.Combine(data, "Projects.json"), """{ "project": "Atlas", "task": "Publish launch plan" }""");
+            File.WriteAllText(Path.Combine(code, "LaunchPlanService.cs"), """var title = "Launch plan";""");
+            search.SearchPath = atlas;
+            history.AddLocation(atlas);
+            search.QueryText = "\"launch plan\"";
+            search.SelectedGroupOption = search.ResultGroupOptions.Single(option => option.Value == ResultGroupMode.Folder);
+            search.PreviewPaneWidth = 0;
+            search.SelectedSortOption = search.ResultSortOptions.Single(option => option.Value == ResultSortMode.Filename);
+            await search.SearchCommand.ExecuteAsync(null);
+            await Settle();
+            if (search.SelectedFile is null || search.Files.Count != 6) throw new InvalidOperationException("Search did not select a result.");
+            search.SelectedFile = search.Files.Single(file => file.FullPath == first);
+            search.ToggleFavoriteResultCommand.Execute(search.SelectedFile);
+            await Settle();
+            var open = (Button)window.FindName("PreviewOpenButton");
+            var defaultApp = (Button)window.FindName("PreviewDefaultAppButton");
+            if (!open.IsVisible || open.Command != search.OpenPreviewTargetCommand ||
+                !defaultApp.IsVisible || !defaultApp.IsEnabled || defaultApp.Command != search.SelectedFile.OpenInDefaultAppCommand)
+                throw new InvalidOperationException("The preview must offer both open actions for the selected file.");
+            defaultApp.Command.Execute(null);
+            if (launcher.LastDefaultAppPath != first)
+                throw new InvalidOperationException("Open in default app did not use the original file.");
+            Save(window, Path.ChangeExtension(output, "results.png"));
+            if (search.MatchRows.Count != 5 || search.SelectedFile.SelectedCardHits.Count() != 4 ||
+                search.SelectedFile.CardHits.Count() != 2)
+                throw new InvalidOperationException("The checklist of matches and row excerpts are inconsistent.");
+            var passages = (ListBox)window.FindName("PreviewLinesList");
+            passages.SelectedIndex = 2;
+            if (search.PreviewMatchPositionText != "Match 3 of 5") throw new InvalidOperationException("Selecting a match did not navigate.");
+            search.NextPreviewMatchCommand.Execute(null);
+            if (passages.SelectedIndex != 3 || search.PreviewMatchPositionText != "Match 4 of 5") throw new InvalidOperationException("Next match did not navigate.");
+            tabs.SelectedIndex = 1;
+            await Settle();
+            Save(window, Path.ChangeExtension(output, "file.png"));
+            var document = Descendants(tabs).OfType<FileSearch.Gui.Controls.FileDocumentPreview>().Single();
+            var editor = Descendants(document).OfType<ICSharpCode.AvalonEdit.TextEditor>().Single();
+            var wrap = (System.Windows.Controls.Primitives.ToggleButton)document.FindName("TextWrapToggle");
+            if (!wrap.IsVisible || !editor.WordWrap) throw new InvalidOperationException("File preview is missing its wrap control.");
+            wrap.IsChecked = false;
+            wrap.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            var zoom = Descendants(document).OfType<Button>().Single(button => Equals(button.Content, "+"));
+            double size = editor.FontSize;
+            zoom.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            if (editor.WordWrap || editor.FontSize <= size) throw new InvalidOperationException("File preview did not wrap or zoom.");
+            ((Button)document.FindName("ZoomFitButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            if (editor.FontSize != size) throw new InvalidOperationException("Fit did not restore the initial zoom.");
+            search.CopyMatchesCommand.Execute(null);
+            if (launcher.LastClipboardText?.Contains("Line 8") != true)
+                throw new InvalidOperationException("Copy matches omitted a result.");
+            tabs.SelectedIndex = 0;
+            search.SetCompactResultLayoutCommand.Execute(null);
+            window.Width = window.MinWidth;
+            window.Height = window.MinHeight;
+            await Settle();
+            Save(window, Path.ChangeExtension(output, "compact.png"));
+            search.TogglePreviewPaneCommand.Execute(null);
+            await Settle();
+            if (tabs.IsVisible || !list.IsVisible) throw new InvalidOperationException("Preview did not collapse.");
+            search.TogglePreviewPaneCommand.Execute(null);
+            search.PreviewPaneWidth = SearchViewModel.MinimumPreviewPaneWidth;
+            await Settle();
+            var actions = (FrameworkElement)window.FindName("PreviewActions");
+            if (!open.IsVisible || !defaultApp.IsVisible || actions.ActualWidth > ((FrameworkElement)actions.Parent).ActualWidth ||
+                actions.TranslatePoint(new Point(actions.ActualWidth, 0), window).X > window.ActualWidth)
+                throw new InvalidOperationException("The preview actions are clipped when the pane is narrow.");
+            ModernWpf.ThemeManager.Current.ApplicationTheme = ModernWpf.ApplicationTheme.Dark;
+            window.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/FileSearch.Gui;component/Themes/AtlasDark.xaml") });
+            await Settle();
+            Save(window, Path.ChangeExtension(output, "dark.png"));
             File.WriteAllText(output, JsonSerializer.Serialize(new { filterPurpose = true, literalMatchedText = true, lateExcerptVisible = true,
                 originalHighlightRetained = true, matchesPaneHighlight = true, groupedFolderHighlight = true, cardPathHighlight = true, clearRestoresResults = true }, new JsonSerializerOptions { WriteIndented = true }));
         }

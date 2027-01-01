@@ -44,7 +44,7 @@
             </section>
 
             <h2>Result Cards</h2>
-            <p>The result list shows file, folder, or message cards with matching lines. Only visible cards are rendered, and results arrive in batches while searching. Use the toolbar to choose grouping, sorting, and how many matching lines to show.</p>
+            <p>Results appear in batches. In Comfortable layout, each card shows up to two matching lines. Select a card to see up to four lines, then choose the remaining match count to expand it. Use the star to mark a favorite, the pin to keep a result handy, or the three dots for more actions.</p>
             <div class="table-wrap">
                 <table>
                     <thead>
@@ -86,10 +86,10 @@
             <p>The main window retains up to 100,000 hits. Further hits are counted but not displayed; the status reports when only the first hits are shown. Narrow the search to review more of a large result set.</p>
 
             <h2>Refine Current Results</h2>
-            <p><strong>Filter current results</strong> narrows the files, folders, or messages already returned by the main search. Enter exact text to match a displayed name, file/folder path, or returned match excerpt. Matching ignores case; spaces form one phrase, and <code>AND</code> or <code>OR</code> are treated as literal text in this box.</p>
+            <p><strong>Filter these results</strong> narrows the files, folders, or messages already returned by the main search. Enter exact text to match a displayed name, file/folder path, or returned match excerpt. Matching ignores case; spaces form one phrase, and <code>AND</code> or <code>OR</code> are treated as literal text in this box.</p>
             <ul class="plain-list">
                 <li>Results update as you type. The box filters the returned names, paths, and excerpts; use the main search to search complete file contents or find additional files.</li>
-                <li>Filter matches are highlighted in card names, paths, folder-group headings, and the <strong>Matches</strong> preview. Original search highlights remain visible. Cards bring matching excerpts forward, including lines beyond the first three.</li>
+                <li>Filter matches are highlighted in card names, paths, folder-group headings, and the <strong>Matches</strong> preview. Original search highlights remain visible. Cards bring matching excerpts forward, including lines beyond the first two.</li>
                 <li>Opening a filtered card uses its matching source hit when available. Clearing the filter restores the original excerpts and original search highlights.</li>
                 <li>Whole-file <strong>File preview</strong> is a separate viewer; use its <a href="#preview-find">Find controls</a> to search and highlight occurrences in the loaded text or formatted document.</li>
                 <li>Run a new search when you need to change folder, file pattern, query mode, or date and size filters.</li>
@@ -98,11 +98,10 @@
             <h2>Sorting, Grouping, and Facets</h2>
             <p>The toolbar beside the match count reorganizes the current result set without scanning files again.</p>
             <ul class="plain-list">
-                <li>The <strong>filter results</strong> box keeps only cards whose name or matching lines contain the text.</li>
+                <li>Choose <strong>Filters</strong> to show the text box and filters. A number on the button tells you how many filters are active.</li>
                 <li><strong>View</strong> groups cards (by folder by default, or by type, date, source, or not at all), sorts them by relevance, name, modified date, size, hits, or type, and switches between showing matching lines and one line per file. Folder groups collapse with their arrow.</li>
-                <li><strong>Filters</strong> opens the facet bar.</li>
-                <li><strong>Type</strong>, <strong>Folder</strong>, <strong>Date</strong>, <strong>Source</strong>, and <strong>Size</strong> facets narrow the visible result cards. <strong>Source</strong> shows whether the result came from the index or a live scan.</li>
-                <li>The clear button beside the facet controls resets all result facets.</li>
+                <li><strong>Type</strong>, <strong>Folder</strong>, <strong>Modified</strong>, <strong>Source</strong>, and <strong>Size</strong> facets narrow the visible result cards. <strong>Source</strong> shows whether the result came from the index or a live scan.</li>
+                <li><strong>Clear all</strong> resets the text box and all result filters. To include or exclude file name patterns in a new search, open <strong>Search options</strong> and edit <strong>File pattern</strong> or <strong>Exclude</strong>.</li>
             </ul>
 
             <h2>Opening and Copying</h2>
@@ -180,14 +179,14 @@
             <p>In Quick Search, opening Find gives the database preview more room. Hide Find to restore the compact results-list layout.</p>
             <p>Long matching cells display an excerpt beginning at the first match. Hover over the cell for its full bounded value; copying the cell copies that value rather than the Find excerpt. Click <strong>Find in table</strong> again to hide its controls. After Find finishes, <strong>Expand</strong> retains its query, options, matching cells, and the open or hidden state of the Find controls and detailed options with the current database location, provided the source remains unchanged.</p>
             <p>A Find scan checks at most the first 100,000 rows, 250,000 non-NULL scalar cells (including empty strings), 16 Mi characters, and 1,000 matching cells, with a 15-second time limit. Each cell contributes at most its first 16,384 characters. NULL and binary values are skipped. Find input supports up to 2,048 characters; All terms and Either term accept up to 64 literal terms. The status identifies incomplete coverage, including limits, truncated text, cancellation, or source changes. A partial or cancelled scan does not prove there are no matches in the unchecked text.</p>
-            <p><strong>Filter current results</strong> searches only the names, paths, and hit text already returned by the main search. <strong>Find in table</strong> searches the selected table in the private snapshot, including unloaded preview pages. To search other tables or databases together, run a new main search. Ordinary database Find needs no SQL, model, OCR, or PowerToys setup. If the database or WAL changes, reopen its preview from a fresh search and refresh the index when needed.</p>
+            <p><strong>Filter these results</strong> searches only the names, paths, and hit text already returned by the main search. <strong>Find in table</strong> searches the selected table in the private snapshot, including unloaded preview pages. To search other tables or databases together, run a new main search. Ordinary database Find needs no SQL, model, OCR, or PowerToys setup. If the database or WAL changes, reopen its preview from a fresh search and refresh the index when needed.</p>
             <p>Search and preview use private database/WAL snapshots and leave source files unchanged. Close the database's application or use a stable backup if it is locked or changing. If the database changes after a hit is found, refresh the index or rerun the search before previewing the old location. Private copies under <code>%TEMP%\FileSearchDatabasePreview</code> are removed when their session closes; after a crash, close FileSearch and clear that directory to remove remaining copies.</p>
             <p>Coverage is ordinary SQL tables and scalar values. Views, virtual/shadow/system tables, generated SQLite columns, CSharpDB internal tables, binary payloads, and encrypted databases are excluded. NULL and binary cells are blank in the grid. No SQL console, extension loading, database edits, or remote-server access is provided.</p>
             <p>Snapshots including WAL data are limited to 256 MB, 256 user tables, and 512 columns per table. The normal search file-size filter defaults to 100 MB. Search stops at 100,000 rows total, 250,000 populated scalar cells, or 16 Mi characters per database; extraction issues report limits reached. Preview supports the first 100,000 rows per table. Cell text is limited to 16,384 characters with an ellipsis and notice; later text is not searched. CSharpDB compatibility follows the bundled 5.0.0 reader.</p>
             <h3>Match Context</h3>
-            <p>The preview shows numbered lines around each match. Use the arrows to step between matches, the wrap button to wrap long lines, and <strong>Show whole file</strong> to load the full text.</p>
-            <p><strong>Open at line</strong> uses Visual Studio Code when available to jump to the matching line in a text file. Double-click a preview line to open that line. To use the Windows file association, choose <strong>Open in default app</strong> beside it. Narrow panes label this button <strong>Default app</strong>.</p>
-            <p>Select lines and press <kbd>Ctrl</kbd>+<kbd>C</kbd> to copy them, or use <strong>Copy</strong> for the path, folder path, preview, or full file content. Hide the pane with its panel button and bring it back from the results toolbar or <strong>View &gt; Preview pane</strong>.</p>
+            <p>The first result opens in the preview pane when the search finishes. Select a passage in <strong>Matches</strong> or use the arrows on either tab to move between matches. Use <strong>Wrap</strong> for long lines and <strong>Show whole file</strong> for the full text. Drag the divider to resize the preview. Double-click it to restore the default split.</p>
+            <p><strong>Open</strong> uses Visual Studio Code when available to jump to the matching line in a text file. Double-click a preview line to open that line. To use the Windows file association, choose <strong>Open in default app</strong> beside <strong>Open</strong> or from the result’s right-click menu. In a narrow preview pane the button reads <strong>Default app</strong>.</p>
+            <p>Select lines and press <kbd>Ctrl</kbd>+<kbd>C</kbd> to copy them, or use <strong>Copy</strong> for the path, folder path, matches, preview, or full file content. Hide the pane with its close button and bring it back from the results toolbar or <strong>View &gt; Preview pane</strong>.</p>
 
             <h2>Favorites and Pins</h2>
             <p>Favorites are a full-window list for files you want to return to later. Use the Favorites sidebar section to search, open, or remove favorite files. Pins are separate: they appear in Quick Search when the quick search box is empty.</p>

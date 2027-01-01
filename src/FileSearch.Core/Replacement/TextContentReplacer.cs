@@ -10,7 +10,7 @@ internal static class TextContentReplacer
         request.AdditionalTextExtensions?.Contains(Path.GetExtension(path)) == true ||
         string.IsNullOrEmpty(Path.GetExtension(path)) || Path.GetFileName(path).StartsWith('.') && Path.GetFileName(path).LastIndexOf('.') == 0;
 
-    public static ContentReplacement Replace(byte[] bytes, ReplacementMatcher matcher)
+    public static ContentReplacement Replace(byte[] bytes, ReplacementMatcher matcher, bool previewOnly)
     {
         Encoding encoding = new UTF8Encoding(false, true);
         var preambleLength = 0;
@@ -23,11 +23,16 @@ internal static class TextContentReplacer
         if (text.Contains('\0')) throw new NotSupportedException("Binary file or unsupported text encoding.");
         var edits = matcher.FindChanges(text);
         var count = edits.Count;
-        var replaced = ReplacementMatcher.ApplyChanges(text, edits);
-        var body = encoding.GetBytes(replaced);
-        var output = new byte[preambleLength + body.Length];
-        bytes.AsSpan(0, preambleLength).CopyTo(output);
-        body.CopyTo(output, preambleLength);
+        if (count == 0) return new(bytes, 0, []);
+        if (!previewOnly)
+        {
+            var replaced = ReplacementMatcher.ApplyChanges(text, edits);
+            var body = encoding.GetBytes(replaced);
+            var output = new byte[preambleLength + body.Length];
+            bytes.AsSpan(0, preambleLength).CopyTo(output);
+            body.CopyTo(output, preambleLength);
+            return new(output, count, []);
+        }
         // The preview is bounded; counts and the actual edit always cover the whole file.
         var changes = new List<ReplacementChange>();
         var index = 0;
@@ -50,7 +55,7 @@ internal static class TextContentReplacer
             index++;
         }
         if (index < edits.Count) changes.Add(new("Preview limit", "", "Additional changes are counted and will be applied."));
-        return new(output, count, changes);
+        return new(bytes, count, changes);
     }
 
     internal static string Preview(string text) => text.Length > 16000 ? text[..16000] + "\n… (preview truncated; all changes counted)" : text;

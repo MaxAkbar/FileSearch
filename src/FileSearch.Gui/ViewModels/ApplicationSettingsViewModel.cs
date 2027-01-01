@@ -196,6 +196,31 @@ public sealed partial class ApplicationSettingsViewModel : ObservableObject
 
     public bool HasCustomThemes => CustomThemes.Count > 0;
 
+    public AppTheme SelectedTheme
+    {
+        get => _themeService?.CurrentTheme ?? _settingsService.Current.Theme;
+        set
+        {
+            if (value == SelectedTheme) return;
+            if (_themeService is not null)
+                _themeService.SetTheme(value);
+            else
+                _settingsService.Update(settings =>
+                {
+                    settings.Theme = value;
+                    settings.CustomThemeFileName = string.Empty;
+                });
+            OnBuiltInThemeApplied();
+        }
+    }
+
+    internal void OnBuiltInThemeApplied()
+    {
+        SelectedCustomTheme = null;
+        OnPropertyChanged(nameof(SelectedTheme));
+        OnPropertyChanged(nameof(CustomThemeSummary));
+    }
+
     public CustomThemeInfo? SelectedCustomTheme
     {
         get => _selectedCustomTheme;
@@ -213,7 +238,10 @@ public sealed partial class ApplicationSettingsViewModel : ObservableObject
                 return;
 
             if (_themeService.TrySetCustomTheme(value.FileName, out var error))
+            {
+                OnPropertyChanged(nameof(SelectedTheme));
                 _status.Text = $"Applied custom theme: {value.Name}.";
+            }
             else
                 _status.Text = $"Could not apply custom theme: {error}";
         }
@@ -765,9 +793,8 @@ public sealed partial class ApplicationSettingsViewModel : ObservableObject
     [RelayCommand]
     private void UseBuiltInTheme()
     {
-        SelectedCustomTheme = null;
         _themeService?.SetTheme(_settingsService.Current.Theme);
-        OnPropertyChanged(nameof(CustomThemeSummary));
+        OnBuiltInThemeApplied();
         _status.Text = "Using built-in theme selection.";
     }
 

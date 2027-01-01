@@ -66,19 +66,38 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool ActiveMatchCase { get => IsNormalSearch ? Search.MatchCase : Replacement!.MatchCase; set { if (IsNormalSearch) Search.MatchCase = value; else Replacement!.MatchCase = value; } }
     public bool ActiveRegex { get => IsNormalSearch ? Search.IsRegexMode : Replacement!.UseRegex; set { if (IsNormalSearch) Search.IsRegexMode = value; else Replacement!.UseRegex = value; } }
     public string ActiveQueryPlaceholder => IsNormalSearch ? Search.QueryPlaceholderText : "Find literal text or a regular expression";
-    public string ActiveSearchLabel => IsNormalSearch ? "Search" : "Preview changes";
-    public ICommand ActiveStartCommand => IsNormalSearch ? Search.SearchCommand : Replacement!.PreviewCommand;
+    public bool ShowSearchResults => IsNormalSearch || Replacement!.IsShowingMatches;
+    public ICommand ActiveSaveSearchCommand => IsNormalSearch ? Search.SaveCurrentSearchCommand : Replacement!.SaveFindSearchCommand;
+    public IAsyncRelayCommand ActiveStartCommand => IsNormalSearch ? Search.SearchCommand : Replacement!.FindCommand;
     public ICommand ActiveClearCommand => IsNormalSearch ? Search.ClearQueryCommand : Replacement!.ClearFindCommand;
-    public ICommand ActiveCancelCommand => IsNormalSearch ? Search.CancelCommand : Replacement!.IsBusy ? Replacement.CancelCommand : Replacement.ToggleCommand;
+    public ICommand ActiveCancelCommand => IsNormalSearch || Search.IsSearching ? Search.CancelCommand
+        : Replacement!.IsBusy ? Replacement.CancelCommand : Replacement.ToggleCommand;
+
+    [RelayCommand]
+    private void ResetActiveSearchOptions()
+    {
+        if (IsNormalSearch)
+            Search.ResetSearchOptionsCommand.Execute(null);
+        else
+        {
+            Replacement!.MatchCase = false;
+            Search.ResetFileFilters();
+        }
+    }
 
     private void OnActiveQueryChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(ReplacementViewModel.IsOpen) or nameof(ReplacementViewModel.IsShowingMatches))
+            OnPropertyChanged(nameof(ShowSearchResults));
+        if (args.PropertyName == nameof(SearchViewModel.IsSearching))
+            OnPropertyChanged(nameof(ActiveCancelCommand));
         if (args.PropertyName is nameof(ReplacementViewModel.IsOpen) or nameof(ReplacementViewModel.IsBusy) or nameof(ReplacementViewModel.FindText) or
             nameof(ReplacementViewModel.MatchCase) or nameof(ReplacementViewModel.UseRegex) or nameof(SearchViewModel.QueryText) or nameof(SearchViewModel.IsRegexMode) or nameof(SearchViewModel.QueryPlaceholderText) or nameof(SearchViewModel.IsReplacementBusy))
         {
             OnPropertyChanged(nameof(IsNormalSearch)); OnPropertyChanged(nameof(CanEditQuery)); OnPropertyChanged(nameof(ActiveQueryText));
             OnPropertyChanged(nameof(ActiveMatchCase)); OnPropertyChanged(nameof(ActiveRegex)); OnPropertyChanged(nameof(ActiveQueryPlaceholder));
-            OnPropertyChanged(nameof(ActiveSearchLabel)); OnPropertyChanged(nameof(ActiveStartCommand)); OnPropertyChanged(nameof(ActiveClearCommand)); OnPropertyChanged(nameof(ActiveCancelCommand));
+            OnPropertyChanged(nameof(ActiveSaveSearchCommand));
+            OnPropertyChanged(nameof(ActiveStartCommand)); OnPropertyChanged(nameof(ActiveClearCommand)); OnPropertyChanged(nameof(ActiveCancelCommand));
         }
     }
 
@@ -102,7 +121,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (Enum.TryParse<AppTheme>(themeName, out var theme))
         {
             _themeService.SetTheme(theme);
-            NotifyThemeSelectionChanged();
+            Settings.OnBuiltInThemeApplied();
         }
     }
 
@@ -181,6 +200,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (e.PropertyName == nameof(ApplicationSettingsViewModel.SelectedStyle))
             NotifyStyleSelectionChanged();
+        else if (e.PropertyName == nameof(ApplicationSettingsViewModel.SelectedTheme))
+            NotifyThemeSelectionChanged();
     }
 
     private void NotifyThemeSelectionChanged()

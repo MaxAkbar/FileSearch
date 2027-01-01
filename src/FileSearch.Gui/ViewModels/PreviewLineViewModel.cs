@@ -32,6 +32,9 @@ public sealed partial class PreviewLineViewModel : ObservableObject
     public string LineNumberText =>
         IsGap ? "⋯" : LineNumber?.ToString(CultureInfo.CurrentCulture) ?? string.Empty;
 
+    public string LocationText => SourceHit is { } hit && SourceLocationFormatter.Format(hit.Anchor, hit.Locator) is { Length: > 0 } location
+        ? location : LineNumber is { } line ? $"Line {line:N0}" : LineNumberText;
+
     public string Text { get; }
 
     public bool IsHit { get; }

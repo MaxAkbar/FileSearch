@@ -146,6 +146,7 @@ public partial class App : System.Windows.Application
         var quickWindow = _host.Services.GetRequiredService<QuickSearchWindow>();
         var quickViewModel = _host.Services.GetRequiredService<QuickSearchViewModel>();
         quickWindow.DataContext = quickViewModel;
+        window.QuickSearchMenuItem.Click += (_, _) => quickWindow.ShowFromHotkey();
         quickViewModel.RequestOpenMainWindow += (_, _) =>
         {
             if (viewModel.Replacement is { IsBusy: false } replacement)

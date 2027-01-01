@@ -1,0 +1,275 @@
+<UserControl x:Class="FileSearch.Gui.Controls.SearchOptionsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.modernwpf.com/2019"
+             xmlns:conv="clr-namespace:FileSearch.Gui.Converters"
+             xmlns:queries="clr-namespace:FileSearch.Core.Queries;assembly=FileSearch.Core"
+             Width="624" FontSize="13" Foreground="{DynamicResource Atlas.InkBrush}"
+             KeyboardNavigation.TabNavigation="Cycle" AutomationProperties.Name="Search options">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+        <conv:RadioSelectionConverter x:Key="SelectedMode"/>
+        <Style x:Key="Heading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,2"/>
+        </Style>
+        <Style x:Key="Choice" TargetType="ToggleButton">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Foreground" Value="{DynamicResource Atlas.InkBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Atlas.Ink3Brush}"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Atlas.Accent2Brush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource Atlas.Accent2Brush}"/>
+                </Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource Atlas.AccentBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style TargetType="CheckBox" BasedOn="{StaticResource Choice}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" Background="Transparent" TextElement.Foreground="{TemplateBinding Foreground}">
+                            <Border x:Name="Box" Width="16" Height="16" Margin="0,0,9,0" CornerRadius="2"
+                                    BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}">
+                                <Path x:Name="Tick" Data="M2,7 L5.5,10.5 L12,3" Stroke="{DynamicResource Atlas.OnAccentBrush}"
+                                      StrokeThickness="2" Visibility="Collapsed"/>
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Atlas.AccentBrush}"/>
+                                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="RadioButton" BasedOn="{StaticResource Choice}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <StackPanel Orientation="Horizontal" Background="Transparent" TextElement.Foreground="{TemplateBinding Foreground}">
+                            <Border Width="16" Height="16" Margin="0,0,9,0" CornerRadius="8"
+                                    BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}">
+                                <Ellipse Margin="2" Fill="{DynamicResource Atlas.AccentBrush}"
+                                         Visibility="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource BoolToVisibility}}"/>
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="Label">
+            <Setter Property="Foreground" Value="{DynamicResource Atlas.InkBrush}"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="Field" TargetType="TextBox" BasedOn="{StaticResource SearchFieldTextBoxStyle}">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource Atlas.InkBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Atlas.Line2Brush}"/>
+            <Setter Property="Background" Value="{DynamicResource Atlas.SurfaceBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border Style="{StaticResource SearchFieldShellStyle}" Height="{TemplateBinding Height}" Padding="9,0">
+                            <Grid>
+                                <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
+                                <TextBlock x:Name="Hint" Text="{Binding (ui:ControlHelper.PlaceholderText), RelativeSource={RelativeSource TemplatedParent}}"
+                                           Foreground="{DynamicResource Atlas.Ink3Brush}" VerticalAlignment="Center"
+                                           IsHitTestVisible="False" Visibility="Collapsed"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Text" Value="">
+                                <Setter TargetName="Hint" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="DatePicker" BasedOn="{StaticResource {x:Type DatePicker}}">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Atlas.Line2Brush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="ui:ControlHelper.CornerRadius" Value="8"/>
+        </Style>
+        <Style x:Key="OptionButton" TargetType="Button" BasedOn="{StaticResource ToolbarButtonStyle}">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,7,0"/>
+            <Setter Property="Padding" Value="13,0"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="12">
+        <Border Background="{DynamicResource Atlas.SurfaceBrush}" CornerRadius="14">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="21" ShadowDepth="3" Opacity="0.18" Direction="270"/>
+            </Border.Effect>
+        </Border>
+        <Border Background="{DynamicResource Atlas.SurfaceBrush}" CornerRadius="14" Padding="17,15"
+                BorderThickness="1" BorderBrush="{DynamicResource Atlas.Line2Brush}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <ScrollViewer x:Name="OptionsScroll" VerticalScrollBarVisibility="Auto" Margin="0,0,-14,0"
+                              HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <StackPanel Margin="0,0,14,0">
+                        <StackPanel Visibility="{Binding IsNormalSearch, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,15">
+                                <TextBlock Text="Start with" VerticalAlignment="Center" Margin="0,0,8,0"
+                                           Foreground="{DynamicResource Atlas.Ink3Brush}"/>
+                                <Button Content="Find a file" Command="{Binding Search.FindFileCommand}" Style="{StaticResource OptionButton}"
+                                        ToolTip="Search file names in Plain text mode. Keeps your query and clears the file pattern."
+                                        AutomationProperties.Name="Set up finding a file"/>
+                                <Button Content="Find content" Command="{Binding Search.FindContentCommand}" Style="{StaticResource OptionButton}"
+                                        ToolTip="Search contents in Plain text mode. Keeps your query and clears the file pattern."
+                                        AutomationProperties.Name="Set up finding content"/>
+                                <Button Content="Database values" Command="{Binding Search.FindDatabaseValuesCommand}" Style="{StaticResource OptionButton}"
+                                        ToolTip="Search database values in Plain text mode. Keeps your query and selects supported database files."
+                                        AutomationProperties.Name="Set up searching database values"/>
+                            </StackPanel>
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="24"/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Search in" Style="{StaticResource Heading}"/>
+                                    <ItemsControl ItemsSource="{Binding Search.SearchTargetOptions}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Content="{Binding DisplayName}" IsChecked="{Binding IsSelected}"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" KeyboardNavigation.TabNavigation="Once">
+                                    <TextBlock Text="Match" Style="{StaticResource Heading}"/>
+                                    <RadioButton Content="Unified" IsChecked="{Binding Search.SearchMode, Converter={StaticResource SelectedMode}, ConverterParameter={x:Static queries:QueryMode.Unified}}"/>
+                                    <RadioButton Content="Boolean" IsChecked="{Binding Search.SearchMode, Converter={StaticResource SelectedMode}, ConverterParameter={x:Static queries:QueryMode.Boolean}}"/>
+                                    <RadioButton Content="Regex" IsChecked="{Binding Search.SearchMode, Converter={StaticResource SelectedMode}, ConverterParameter={x:Static queries:QueryMode.Regex}}"/>
+                                    <RadioButton Content="Semantic" IsChecked="{Binding Search.SearchMode, Converter={StaticResource SelectedMode}, ConverterParameter={x:Static queries:QueryMode.Semantic}}"/>
+                                    <RadioButton Content="Plain text" IsChecked="{Binding Search.SearchMode, Converter={StaticResource SelectedMode}, ConverterParameter={x:Static queries:QueryMode.PlainText}}"/>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="24"/>
+                                <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="Include" Style="{StaticResource Heading}"/>
+                                <CheckBox Content="Subfolders" IsChecked="{Binding Search.IncludeSubfolders}"/>
+                                <StackPanel Visibility="{Binding IsNormalSearch, Converter={StaticResource BoolToVisibility}}">
+                                    <CheckBox Content="Document and database text" IsChecked="{Binding Search.EnableDocumentExtraction}"/>
+                                    <CheckBox Content="Text in images (OCR)" IsChecked="{Binding Search.EnableImageOcr}"
+                                              ToolTip="Extract text from PNG, JPEG, BMP and TIFF images."/>
+                                    <CheckBox Content="Use index" IsChecked="{Binding Search.UseIndex}"/>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding Replacement.IsOpen, Converter={StaticResource BoolToVisibility}}">
+                                    <CheckBox Content="Office files" IsChecked="{Binding Search.EnableDocumentExtraction}"
+                                              Visibility="{Binding Replacement.IsContents, Converter={StaticResource BoolToVisibility}}"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Refine" Style="{StaticResource Heading}"/>
+                                <CheckBox Content="Match case" IsChecked="{Binding ActiveMatchCase}"/>
+                                <CheckBox Content="Skip unknown file types" IsChecked="{Binding Search.SkipUnknownFileTypes}"
+                                          ToolTip="Faster, but extensionless or uncommon text files are skipped."/>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Visibility="{Binding IsNormalSearch, Converter={StaticResource BoolToVisibility}}">
+                            <Grid x:Name="SemanticResultControls" Margin="0,0,0,12"
+                                  Visibility="{Binding Search.IsSemanticMode, Converter={StaticResource BoolToVisibility}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="116"/>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="24"/>
+                                    <ColumnDefinition Width="116"/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <Label Content="Minimum score" Target="{Binding ElementName=MinimumScore}" Style="{StaticResource FieldLabel}"/>
+                                <DockPanel Grid.Column="1">
+                                    <TextBox x:Name="MinimumScore" DockPanel.Dock="Right" Width="58" Style="{StaticResource Field}"
+                                             Text="{Binding Search.SemanticMinimumScore, StringFormat=F2, UpdateSourceTrigger=LostFocus}"
+                                             ToolTip="Minimum similarity from 0.00 to 1.00. A higher score requires a closer match."/>
+                                    <Slider Minimum="0" Maximum="1" TickFrequency="0.01" IsSnapToTickEnabled="True" Margin="0,0,6,0"
+                                            Value="{Binding Search.SemanticMinimumScore}" VerticalAlignment="Center"
+                                            AutomationProperties.Name="Minimum semantic score"/>
+                                </DockPanel>
+                                <Label Grid.Column="3" Content="Maximum files" Target="{Binding ElementName=MaximumFiles}" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="MaximumFiles" Grid.Column="4" Style="{StaticResource Field}"
+                                         Text="{Binding Search.SemanticMaximumResults, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip="Return the best 1 to 25 files that meet the minimum score."/>
+                            </Grid>
+                        </StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="116"/>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="24"/>
+                                <ColumnDefinition Width="116"/>
+                                <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="46"/>
+                                <RowDefinition Height="46"/>
+                                <RowDefinition Height="46"/>
+                                <RowDefinition Height="46"/>
+                            </Grid.RowDefinitions>
+                            <Label Content="File pattern" Target="{Binding ElementName=FilePattern}" Style="{StaticResource FieldLabel}"/>
+                            <TextBox x:Name="FilePattern" Grid.Column="1" Style="{StaticResource Field}"
+                                     Text="{Binding Search.FileNamePattern, UpdateSourceTrigger=PropertyChanged}"
+                                     ui:ControlHelper.PlaceholderText="*.cs; *.md" ToolTip="Include matching file names. Separate patterns with a semicolon."/>
+                            <Label Grid.Column="3" Content="Exclude" Target="{Binding ElementName=Exclude}" Style="{StaticResource FieldLabel}"/>
+                            <TextBox x:Name="Exclude" Grid.Column="4" Style="{StaticResource Field}"
+                                     Text="{Binding Search.ExcludeFileNamePattern, UpdateSourceTrigger=PropertyChanged}"
+                                     ui:ControlHelper.PlaceholderText="*.log; *.tmp" ToolTip="Exclude matching file names. Separate patterns with a semicolon."/>
+                            <Label Grid.Row="1" Content="Min size, KB" Target="{Binding ElementName=MinSize}" Style="{StaticResource FieldLabel}"/>
+                            <TextBox x:Name="MinSize" Grid.Row="1" Grid.Column="1" Style="{StaticResource Field}" Text="{Binding Search.MinSizeKB}"/>
+                            <Label Grid.Row="1" Grid.Column="3" Content="Max size, KB" Target="{Binding ElementName=MaxSize}" Style="{StaticResource FieldLabel}"/>
+                            <TextBox x:Name="MaxSize" Grid.Row="1" Grid.Column="4" Style="{StaticResource Field}"
+                                     Text="{Binding Search.MaxSizeKB}" ToolTip="Use 0 for the default size limit."/>
+                            <Label Grid.Row="2" Content="Changed after" Target="{Binding ElementName=After}" Style="{StaticResource FieldLabel}"/>
+                            <DatePicker x:Name="After" Grid.Row="2" Grid.Column="1" SelectedDate="{Binding Search.ChangedAfter}" ToolTip="Clear the date to remove this limit."/>
+                            <Label Grid.Row="2" Grid.Column="3" Content="Changed before" Target="{Binding ElementName=Before}" Style="{StaticResource FieldLabel}"/>
+                            <DatePicker x:Name="Before" Grid.Row="2" Grid.Column="4" SelectedDate="{Binding Search.ChangedBefore}" ToolTip="Includes the selected day. Clear the date to remove this limit."/>
+                            <Label Grid.Row="3" Content="Extra text types" Target="{Binding ElementName=ExtraTypes}" Style="{StaticResource FieldLabel}"/>
+                            <TextBox x:Name="ExtraTypes" Grid.Row="3" Grid.Column="1" Style="{StaticResource Field}"
+                                     Text="{Binding Search.AdditionalPlainTextExtensions, UpdateSourceTrigger=PropertyChanged}"
+                                     ui:ControlHelper.PlaceholderText=".liquid; .tmpl" ToolTip="Separate text extensions with commas or semicolons."/>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+                <Grid Grid.Row="1" Margin="0,14,0,0">
+                    <Button HorizontalAlignment="Left" Content="Reset to defaults" Command="{Binding ResetActiveSearchOptionsCommand}"
+                            Style="{StaticResource OptionButton}"/>
+                    <Button x:Name="StartSearch" HorizontalAlignment="Right" Content="Search" Command="{Binding ActiveStartCommand}"
+                            Style="{StaticResource PrimaryButtonStyle}" Height="34" MinWidth="70" Padding="15,0" FontSize="13"/>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

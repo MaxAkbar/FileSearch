@@ -70,6 +70,8 @@
     <SolidColorBrush x:Key="Atlas.HitInkBrush"     Color="{StaticResource Atlas.HitInkColor}"/>
     <sys:Boolean x:Key="AppStyle.BooleanTrue">True</sys:Boolean>
     <sys:String x:Key="AppStyle.BrandName">FileSearch</sys:String>
+    <GridLength x:Key="AppDensity.RailWidth">76</GridLength>
+    <GridLength x:Key="AppDensity.FolderColumnWidth">0.4*</GridLength>
     <GridLength x:Key="AppDensity.SidebarColumnWidth">276</GridLength>
     <GridLength x:Key="AppDensity.PreviewColumnWidth">360</GridLength>
 
@@ -81,11 +83,11 @@
     <!-- ===== Density tokens (Comfortable defaults) ===== -->
     <!-- Caption/drag height for the ModernWpf chrome; the window extends its
          view into the title bar, so this must track TitleBarMinHeight. -->
-    <sys:Double x:Key="{x:Static ui:WindowTitleBar.HeightKey}">40</sys:Double>
+    <sys:Double x:Key="{x:Static ui:WindowTitleBar.HeightKey}">42</sys:Double>
     <Thickness x:Key="AppDensity.TitleBarPadding">12,0,0,0</Thickness>
-    <sys:Double x:Key="AppDensity.TitleBarMinHeight">40</sys:Double>
+    <sys:Double x:Key="AppDensity.TitleBarMinHeight">42</sys:Double>
     <Thickness x:Key="AppDensity.TitleMenuItemPadding">10,4</Thickness>
-    <sys:Double x:Key="AppDensity.TitleMenuItemMinHeight">28</sys:Double>
+    <sys:Double x:Key="AppDensity.TitleMenuItemMinHeight">32</sys:Double>
     <Thickness x:Key="AppDensity.TitleStatusPillPadding">0</Thickness>
     <Thickness x:Key="AppDensity.TitleStatusPillMargin">16,0,0,0</Thickness>
     <Thickness x:Key="AppDensity.StatusBarPadding">14,3</Thickness>
@@ -207,7 +209,7 @@
     <sys:Double x:Key="AppDensity.SidebarRowHeight">32</sys:Double>
     <sys:Double x:Key="AppDensity.ResultsHeadlineFontSize">20</sys:Double>
     <sys:Double x:Key="AppDensity.ResultsHeaderMinHeight">48</sys:Double>
-    <Thickness x:Key="AppDensity.SearchRowMargin">20,16,20,12</Thickness>
+    <Thickness x:Key="AppDensity.SearchRowMargin">20,12,20,6</Thickness>
     <Thickness x:Key="AppDensity.ResultsHeaderMargin">20,0,20,4</Thickness>
     <Thickness x:Key="AppDensity.ResultsListMargin">20,0,0,0</Thickness>
     <Thickness x:Key="AppDensity.PreviewCardMargin">8,0,20,16</Thickness>
@@ -339,11 +341,9 @@
     </Style>
 
     <!-- ===== Title bar ===== -->
+    <SolidColorBrush x:Key="NavigationOverlayBrush" Color="#78000000"/>
     <Style x:Key="TitleBarStyle" TargetType="Border">
-        <Setter Property="Background" Value="{DynamicResource Atlas.PaperBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource Atlas.LineBrush}"/>
-        <Setter Property="BorderThickness" Value="0,0,0,1"/>
-        <Setter Property="Padding" Value="{DynamicResource AppDensity.TitleBarPadding}"/>
+        <Setter Property="Background" Value="{DynamicResource Atlas.AccentBrush}"/>
         <Setter Property="MinHeight" Value="{DynamicResource AppDensity.TitleBarMinHeight}"/>
     </Style>
 
@@ -395,17 +395,48 @@
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
-    <Style x:Key="TitleMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+    <Style x:Key="TitleMenuItemStyle" TargetType="MenuItem">
         <Setter Property="Background" Value="{DynamicResource AppStyle.TitleMenuItemBackground}"/>
-        <Setter Property="Foreground" Value="{DynamicResource Atlas.Ink2Brush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Atlas.InkBrush}"/>
         <Setter Property="Padding" Value="{DynamicResource AppDensity.TitleMenuItemPadding}"/>
         <Setter Property="MinHeight" Value="{DynamicResource AppDensity.TitleMenuItemMinHeight}"/>
-        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Grid>
+                        <Border x:Name="HeaderTile" TextElement.Foreground="White" Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}" CornerRadius="6">
+                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
+                        </Border>
+                        <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="4" Focusable="False"
+                               IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                               AllowsTransparency="True">
+                            <Border Background="{DynamicResource Atlas.SurfaceBrush}" BorderBrush="{DynamicResource Atlas.LineBrush}"
+                                    TextElement.Foreground="{DynamicResource Atlas.InkBrush}" BorderThickness="1" CornerRadius="8"
+                                    MinWidth="220" Padding="4" Grid.IsSharedSizeScope="True">
+                                <ScrollViewer MaxHeight="480" VerticalScrollBarVisibility="Auto" Focusable="False">
+                                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="HeaderTile" Property="Background" Value="#26FFFFFF"/>
+                        </Trigger>
+                        <Trigger Property="IsSubmenuOpen" Value="True">
+                            <Setter TargetName="HeaderTile" Property="Background" Value="#38FFFFFF"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="TitleMenuStyle" TargetType="Menu" BasedOn="{StaticResource {x:Type Menu}}">
         <Setter Property="Background" Value="{DynamicResource AppStyle.TitleMenuBackground}"/>
-        <Setter Property="Foreground" Value="{DynamicResource Atlas.Ink2Brush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Atlas.InkBrush}"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="Padding" Value="0"/>
@@ -2033,7 +2064,7 @@
     </Style>
 
     <!-- ===== Shell splitters ===== -->
-    <Style x:Key="SidebarGridSplitterStyle" TargetType="GridSplitter">
+    <Style x:Key="ColumnSplitterStyle" TargetType="GridSplitter">
         <Setter Property="Width" Value="6"/>
         <Setter Property="HorizontalAlignment" Value="Stretch"/>
         <Setter Property="VerticalAlignment" Value="Stretch"/>
@@ -2042,13 +2073,12 @@
         <Setter Property="ResizeDirection" Value="Columns"/>
         <Setter Property="ShowsPreview" Value="False"/>
         <Setter Property="Cursor" Value="SizeWE"/>
-        <Setter Property="ToolTip" Value="Drag to resize the sidebar. Double-click to reset."/>
         <Setter Property="KeyboardIncrement" Value="16"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="GridSplitter">
                     <Grid Background="Transparent">
-                        <Border x:Name="Grip" Width="4" Height="36" CornerRadius="2"
+                        <Border x:Name="Grip" Width="4" MaxHeight="36" Margin="0,4" CornerRadius="2"
                                 Background="{DynamicResource Atlas.Line2Brush}"/>
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -2153,29 +2183,22 @@
 
     <!-- ===== Title bar ===== -->
     <Style x:Key="TitleIconButtonStyle" TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
-        <Setter Property="Width" Value="32"/>
-        <Setter Property="Height" Value="28"/>
-        <Setter Property="Foreground" Value="{DynamicResource Atlas.Ink2Brush}"/>
-        <Setter Property="Margin" Value="0,0,6,0"/>
-        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Height" Value="{DynamicResource AppDensity.TitleBarMinHeight}"/>
+        <Setter Property="FocusVisualStyle" Value="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
     </Style>
 
-    <!-- Accent tile with the search glyph: the design's app mark. -->
     <Style x:Key="BrandMarkStyle" TargetType="Border">
-        <Setter Property="Width" Value="20"/>
-        <Setter Property="Height" Value="20"/>
-        <Setter Property="CornerRadius" Value="6"/>
-        <Setter Property="Background" Value="{DynamicResource Atlas.AccentBrush}"/>
-        <Setter Property="TextElement.Foreground" Value="{DynamicResource Atlas.OnAccentBrush}"/>
-        <Setter Property="VerticalAlignment" Value="Center"/>
-        <Setter Property="Margin" Value="0,0,9,0"/>
+        <Setter Property="Width" Value="26"/>
+        <Setter Property="Height" Value="26"/>
+        <Setter Property="CornerRadius" Value="7"/>
+        <Setter Property="Background" Value="White"/>
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource Atlas.AccentBrush}"/>
     </Style>
 
     <Style x:Key="BrandTextStyle" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{DynamicResource Atlas.SerifFont}"/>
-        <Setter Property="FontSize" Value="15"/>
-        <Setter Property="FontWeight" Value="Bold"/>
-        <Setter Property="Foreground" Value="{DynamicResource Atlas.InkBrush}"/>
+        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="White"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
@@ -2474,7 +2497,36 @@
         <Setter Property="SnapsToDevicePixels" Value="True"/>
     </Style>
 
-    <!-- 40px search-bar field shell (folder chip, query box). -->
+    <!-- Actions below the search fields. -->
+    <Style x:Key="SearchActionStyle" TargetType="ButtonBase">
+        <Setter Property="Foreground" Value="{DynamicResource Atlas.InkBrush}"/>
+        <Setter Property="Padding" Value="10,5"/>
+        <Setter Property="MinHeight" Value="28"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ButtonBase">
+                    <Border x:Name="Surface" Padding="{TemplateBinding Padding}" CornerRadius="6"
+                            Background="Transparent" TextElement.Foreground="{TemplateBinding Foreground}">
+                        <ContentPresenter VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Atlas.HoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="Tag" Value="{StaticResource AppStyle.BooleanTrue}">
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Atlas.AccentSoftBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Atlas.Accent2Brush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="SearchFieldShellStyle" TargetType="Border">
         <Setter Property="Height" Value="{DynamicResource AppDensity.SearchFieldHeight}"/>
         <Setter Property="Background" Value="{DynamicResource AppStyle.OmniBarBackground}"/>
@@ -2489,6 +2541,21 @@
             </Trigger>
         </Style.Triggers>
     </Style>
+
+    <!-- These fields already have an outer focus border and their own clear action. -->
+    <ControlTemplate x:Key="SearchInputTemplate" TargetType="TextBox">
+        <Grid Background="Transparent">
+            <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
+            <TextBlock x:Name="Hint" Text="{Binding (ui:ControlHelper.PlaceholderText), RelativeSource={RelativeSource TemplatedParent}}"
+                       Foreground="{DynamicResource Atlas.Ink3Brush}" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" IsHitTestVisible="False" Visibility="Collapsed"/>
+        </Grid>
+        <ControlTemplate.Triggers>
+            <Trigger Property="Text" Value="">
+                <Setter TargetName="Hint" Property="Visibility" Value="Visible"/>
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
 
     <!-- Borderless input inside a field shell. -->
     <Style x:Key="SearchFieldTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
@@ -2536,8 +2603,7 @@
         </Setter>
     </Style>
 
-    <!-- Bordered dropdown/command buttons in the search bar (file types,
-         more options). Height follows the search field. -->
+    <!-- File type dropdown aligned with the search field. -->
     <Style x:Key="SearchFieldButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource SearchOptionsToggleButtonStyle}">
         <Setter Property="Height" Value="{DynamicResource AppDensity.SearchFieldHeight}"/>
         <Setter Property="MinWidth" Value="0"/>

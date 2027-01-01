@@ -1,3 +1,4 @@
+using System.IO;
 using CommunityToolkit.Mvvm.Input;
 using FileSearch.Core.Databases;
 using FileSearch.Core.Engine;
@@ -22,6 +23,28 @@ public sealed partial class SearchViewModel
         }
     }
 
+    internal string FolderContextText
+    {
+        get
+        {
+            var path = SearchPath.Trim();
+            var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+            return (string.IsNullOrEmpty(name) ? path : name) + (IncludeSubfolders ? " and its subfolders" : " only");
+        }
+    }
+
+    public string SearchContextText
+    {
+        get
+        {
+            if (IsFolderLocationScope && string.IsNullOrWhiteSpace(SearchPath))
+                return "Choose a folder";
+            var where = IsFolderLocationScope ? FolderContextText
+                : IndexedScopeLabel.ToLowerInvariant() + (IncludeSubfolders ? "" : " (top level only)");
+            return $"Searching {SearchTargetSummary.ToLowerInvariant()} in {where}";
+        }
+    }
+
     public string SearchScopeText =>
         $"{SearchTargetSummary} · {LocationScopeOptions.First(option => option.Value == SelectedLocationScope).DisplayName} · {(IncludeSubfolders ? "Folder and subfolders" : IsFolderLocationScope ? "This folder only" : "Each root folder only")}" +
         (string.IsNullOrWhiteSpace(FileNamePattern) ? string.Empty : $" · File pattern: {FileNamePattern}") +
@@ -43,6 +66,7 @@ public sealed partial class SearchViewModel
 
     private void NotifySearchGuidanceChanged()
     {
+        OnPropertyChanged(nameof(SearchContextText));
         OnPropertyChanged(nameof(QueryMeaningText));
         OnPropertyChanged(nameof(SearchScopeText));
         NotifySearchCoverageChanged();
@@ -53,8 +77,6 @@ public sealed partial class SearchViewModel
         OnPropertyChanged(nameof(SearchCoverageText));
         OnPropertyChanged(nameof(SearchCoverageDetails));
     }
-
-    partial void OnIsSearchingChanged(bool value) => NotifySearchSetupCommandsChanged();
 
     private void NotifySearchSetupCommandsChanged()
     {

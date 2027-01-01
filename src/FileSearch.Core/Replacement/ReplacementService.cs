@@ -8,6 +8,7 @@ namespace FileSearch.Core.Replacement;
 
 public sealed class ReplacementService : IReplacementService, IDisposable
 {
+    public const string UnsupportedContent = "Content replacement is supported for text, DOCX, XLSX, and PPTX only.";
     private readonly ReplacementOptions _options;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly WindowsIndexVolumeResolver _identityResolver = new();
@@ -16,6 +17,9 @@ public sealed class ReplacementService : IReplacementService, IDisposable
     public ReplacementService(ReplacementOptions? options = null) => _options = options ?? new();
 
     public void Dispose() => _gate.Dispose();
+
+    public static bool SupportsContent(string path, ReplacementRequest request) =>
+        OfficeContentReplacer.Supports(path) || TextContentReplacer.Supports(path, request);
 
     public Task<ReplacementPlan> PreviewAsync(ReplacementRequest request, CancellationToken cancellationToken) => Task.Run(() =>
     {
@@ -27,12 +31,15 @@ public sealed class ReplacementService : IReplacementService, IDisposable
         foreach (var (path, directory) in Enumerate(request, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // A format that cannot be edited never needs to be opened or decoded.
+            if (request.Target == ReplacementTarget.Contents && !SupportsContent(path, request))
+            {
+                items.Add(new(Guid.NewGuid().ToString("N"), path, directory, "", "", 0, [], SkipReason: UnsupportedContent));
+                continue;
+            }
             try
             {
-                EnsureSafePath(path, request.Roots);
-                var attributes = File.GetAttributes(path);
-                if (!directory && (attributes & (FileAttributes.ReadOnly | FileAttributes.Encrypted)) != 0)
-                    throw new NotSupportedException("Read-only or encrypted file.");
+                ValidateSource(path, directory, request);
                 if (request.Target == ReplacementTarget.Names)
                 {
                     if (directory && request.NameTarget == ReplacementNameTarget.Files || !directory && request.NameTarget == ReplacementNameTarget.Folders) continue;
@@ -52,7 +59,7 @@ public sealed class ReplacementService : IReplacementService, IDisposable
                 else
                 {
                     var bytes = ReadOriginal(path);
-                    var replacement = ReplaceContent(path, bytes, request, matcher);
+                    var replacement = ReplaceContent(path, bytes, request, matcher, previewOnly: true);
                     if (replacement.Count == 0 && replacement.Changes.Count == 0) continue;
                     items.Add(new(Guid.NewGuid().ToString("N"), path, false, Hash(bytes), Identity(path), replacement.Count,
                         replacement.Changes, SkipReason: replacement.Count == 0 ? "Only unsupported formula matches were found." : null));
@@ -74,19 +81,67 @@ public sealed class ReplacementService : IReplacementService, IDisposable
         return new ReplacementPlan(request, items);
     }, cancellationToken);
 
-    public async Task<ReplacementBatchResult> ApplyAsync(ReplacementPlan plan, IReadOnlySet<string> checkedItemIds, CancellationToken cancellationToken)
+    private void ValidateSource(string path, bool directory, ReplacementRequest request)
+    {
+        EnsureSafePath(path, request.Roots);
+        var attributes = File.GetAttributes(path);
+        if (((attributes & FileAttributes.Directory) != 0) != directory)
+            throw new IOException("The item type has changed. Run Search again.");
+        if (request.RecheckSourceMetadata && request.SourcePaths is not null &&
+            (!request.WalkerOptions.IncludeHidden && (attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0 ||
+             !(directory ? DateMatches(Directory.GetLastWriteTimeUtc(path), request.WalkerOptions)
+                         : MatchesFileMetadata(new FileInfo(path), request.WalkerOptions))))
+            throw new IOException("This item no longer meets the search filters. Run Search again.");
+        if (!directory && (attributes & (FileAttributes.ReadOnly | FileAttributes.Encrypted)) != 0)
+            throw new NotSupportedException("Read-only or encrypted file.");
+    }
+
+    public async Task<ReplacementBatchResult> ApplySearchResultsAsync(ReplacementRequest request,
+        IReadOnlyList<ReplacementSource> checkedResults, CancellationToken cancellationToken)
+    {
+        if (checkedResults.Count == 0) return new(null, []);
+        var sources = checkedResults.DistinctBy(source => source.Path, StringComparer.OrdinalIgnoreCase).ToArray();
+        request = request with { SourcePaths = sources.Select(source => source.Path).ToArray(), RecheckSourceMetadata = true };
+        if (request.RecoveryGroupId is not null) ValidateRecoveryId(request.RecoveryGroupId);
+        if (request.Target == ReplacementTarget.Contents)
+            return await RunApplyAsync(request, sources, [], cancellationToken).ConfigureAwait(false);
+
+        // Rename collisions depend on the entire checked set. Only plan those paths,
+        // retaining the identity and fingerprint of any previously reviewed item.
+        var plan = await PreviewAsync(request, cancellationToken).ConfigureAwait(false);
+        var names = plan.Items.ToDictionary(item => item.Path, StringComparer.OrdinalIgnoreCase);
+        var ready = new List<ReplacementSource>();
+        var skipped = new List<ReplacementOutcome>();
+        foreach (var source in sources)
+        {
+            if (!names.TryGetValue(source.Path, out var item) || !item.CanApply || item.IsDirectory != source.IsDirectory)
+                skipped.Add(new(source.Path, false, item?.SkipReason ?? "No matching name or item type changed."));
+            else
+                ready.Add(source with { Preview = source.Preview ?? item });
+        }
+        var result = await RunApplyAsync(request, ready, skipped.Select(item => item.Path + ": " + item.Message).ToList(),
+            cancellationToken).ConfigureAwait(false);
+        return result with { Outcomes = [.. result.Outcomes, .. skipped] };
+    }
+
+    public Task<ReplacementBatchResult> ApplyAsync(ReplacementPlan plan, IReadOnlySet<string> checkedItemIds, CancellationToken cancellationToken) =>
+        RunApplyAsync(plan.Request, plan.Items.Where(item => checkedItemIds.Contains(item.Id) && item.CanApply)
+            .Select(item => new ReplacementSource(item.Path, item.IsDirectory, item)).ToArray(),
+            plan.Items.Where(item => item.SkipReason is not null).Select(item => item.Path + ": " + item.SkipReason).ToList(), cancellationToken);
+
+    private async Task<ReplacementBatchResult> RunApplyAsync(ReplacementRequest request, IReadOnlyList<ReplacementSource> sources,
+        List<string> skips, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try { return await Task.Run(() => Apply(plan, checkedItemIds, cancellationToken), CancellationToken.None).ConfigureAwait(false); }
+        try { return await Task.Run(() => Apply(request, sources, skips, cancellationToken), CancellationToken.None).ConfigureAwait(false); }
         finally { _gate.Release(); }
     }
 
-    private ReplacementBatchResult Apply(ReplacementPlan plan, IReadOnlySet<string> checkedIds, CancellationToken token)
+    private ReplacementBatchResult Apply(ReplacementRequest request, IReadOnlyList<ReplacementSource> sources, List<string> skips, CancellationToken token)
     {
-        var selected = plan.Items.Where(item => checkedIds.Contains(item.Id) && item.CanApply)
-            .OrderByDescending(item => Depth(item.Path)).ThenBy(item => item.IsDirectory).ToArray();
+        var selected = sources.OrderByDescending(item => Depth(item.Path)).ThenBy(item => item.IsDirectory).ToArray();
         if (selected.Length == 0) return new(null, []);
-        var matcher = new ReplacementMatcher(plan.Request);
+        var matcher = new ReplacementMatcher(request);
         using var journalLock = LockJournal();
         var previousLatest = File.Exists(LatestPath) ? File.ReadAllBytes(LatestPath) : null;
         var groupPointer = Path.Combine(_options.BackupDirectory, "last-group.json");
@@ -94,10 +149,10 @@ public sealed class ReplacementService : IReplacementService, IDisposable
         var journal = new BatchJournal
         {
             Id = Guid.NewGuid().ToString("N"),
-            Target = plan.Request.Target,
-            GroupId = plan.Request.RecoveryGroupId,
-            GroupName = plan.Request.RecoveryGroupName,
-            PreviewSkips = plan.Items.Where(item => item.SkipReason is not null).Select(item => item.Path + ": " + item.SkipReason).ToList()
+            Target = request.Target,
+            GroupId = request.RecoveryGroupId,
+            GroupName = request.RecoveryGroupName,
+            PreviewSkips = skips
         };
         var batchDirectory = Path.Combine(_options.BackupDirectory, journal.Id);
         Directory.CreateDirectory(batchDirectory);
@@ -109,47 +164,68 @@ public sealed class ReplacementService : IReplacementService, IDisposable
             JournalEntry? entry = null;
             try
             {
-                EnsureSafePath(item.Path, plan.Request.Roots);
-                if (Identity(item.Path) != item.Identity || Fingerprint(item.Path, item.IsDirectory) != item.Fingerprint)
-                    throw new IOException("Changed since preview; preview again.");
+                ValidateSource(item.Path, item.IsDirectory, request);
+                var preview = item.Preview;
+                var identity = Identity(item.Path);
+                if (preview is not null && (!preview.CanApply || preview.Identity != identity ||
+                    preview.IsDirectory != item.IsDirectory || !string.Equals(preview.Path, item.Path, StringComparison.OrdinalIgnoreCase)))
+                    throw new IOException("Changed since preview. Preview again.");
+                if (preview is null && (item.SizeBytes.HasValue || item.ModifiedUtc.HasValue))
+                {
+                    var info = new FileInfo(item.Path);
+                    if (item.SizeBytes is long size && !item.IsDirectory && info.Length != size ||
+                        item.ModifiedUtc is DateTime modified && info.LastWriteTimeUtc != modified)
+                        throw new IOException("Changed since search. Run Search again.");
+                }
                 entry = new JournalEntry
                 {
                     OldPath = item.Path,
-                    NewPath = item.NewPath ?? item.Path,
+                    NewPath = preview?.NewPath ?? item.Path,
                     IsDirectory = item.IsDirectory,
-                    BeforeHash = item.Fingerprint,
-                    Identity = item.Identity,
-                    ChangeCount = item.ChangeCount,
+                    Identity = identity,
                 };
-                if (plan.Request.Target == ReplacementTarget.Contents)
+                if (request.Target == ReplacementTarget.Contents)
                 {
+                    if (item.IsDirectory || !SupportsContent(item.Path, request)) throw new NotSupportedException(UnsupportedContent);
                     var original = ReadOriginal(item.Path);
-                    if (Hash(original) != item.Fingerprint) throw new IOException("Changed since preview; preview again.");
-                    var replacement = ReplaceContent(item.Path, original, plan.Request, matcher);
-                    if (replacement.Count != item.ChangeCount) throw new IOException("Preview no longer matches the proposed changes.");
-                    entry.BackupPath = Path.Combine(batchDirectory, item.Id + ".original");
+                    entry.BeforeHash = Hash(original);
+                    if (preview is not null && entry.BeforeHash != preview.Fingerprint) throw new IOException("Changed since preview; preview again.");
+                    var replacement = ReplaceContent(item.Path, original, request, matcher, previewOnly: false);
+                    if (preview is not null && replacement.Count != preview.ChangeCount) throw new IOException("Preview no longer matches the proposed changes.");
+                    if (replacement.Count == 0)
+                    {
+                        outcomes.Add(new(item.Path, false, "No matching changes."));
+                        continue;
+                    }
+                    if (token.IsCancellationRequested) break;
+                    entry.ChangeCount = replacement.Count;
+                    entry.BackupPath = Path.Combine(batchDirectory, Guid.NewGuid().ToString("N") + ".original");
                     WriteDurable(entry.BackupPath, original);
                     entry.AfterHash = Hash(replacement.Bytes);
                     entry.TemporaryPath = item.Path + ".filesearch-" + Guid.NewGuid().ToString("N") + ".tmp";
                     journal.Entries.Add(entry);
                     Save(journal, updateGroup: true);
                     WriteDurable(entry.TemporaryPath, replacement.Bytes);
-                    if (Fingerprint(item.Path, false) != item.Fingerprint) throw new IOException("Changed while applying; preview again.");
+                    if (Identity(item.Path) != identity || Fingerprint(item.Path, false) != entry.BeforeHash) throw new IOException("Changed while applying; preview again.");
                     File.Replace(entry.TemporaryPath, item.Path, null);
                 }
                 else
                 {
+                    if (preview is null || Fingerprint(item.Path, item.IsDirectory) != preview.Fingerprint)
+                        throw new IOException("Changed since preview; preview again.");
+                    entry.BeforeHash = preview.Fingerprint;
+                    entry.ChangeCount = preview.ChangeCount;
                     var name = Path.GetFileName(item.Path);
-                    var extension = PreservedExtension(name, item.IsDirectory, plan.Request.IncludeExtensions);
+                    var extension = PreservedExtension(name, item.IsDirectory, request.IncludeExtensions);
                     var stem = extension.Length > 0 ? name[..^extension.Length] : name;
                     var expectedName = matcher.Replace(stem, out _) + extension;
                     if (InvalidName(expectedName) is { } invalid) throw new IOException(invalid);
                     var expectedDestination = Path.Combine(Path.GetDirectoryName(item.Path)!, expectedName);
-                    if (!string.Equals(expectedDestination, item.NewPath, StringComparison.Ordinal)) throw new IOException("Rename differs from preview.");
-                    if (item.IsDirectory && plan.Request.Roots.Concat(plan.Request.ProtectedRoots ?? []).Append(_options.BackupDirectory).Any(root => IsWithin(root, item.Path)))
+                    if (!string.Equals(expectedDestination, item.Preview?.NewPath, StringComparison.Ordinal)) throw new IOException("Rename differs from preview.");
+                    if (item.IsDirectory && request.Roots.Concat(request.ProtectedRoots ?? []).Append(_options.BackupDirectory).Any(root => IsWithin(root, item.Path)))
                         throw new IOException("Protected folder.");
                     if (DestinationExists(item.Path, entry.NewPath)) throw new IOException("Destination already exists.");
-                    entry.AfterHash = item.Fingerprint;
+                    entry.AfterHash = preview.Fingerprint;
                     if (string.Equals(item.Path, entry.NewPath, StringComparison.OrdinalIgnoreCase))
                         entry.TemporaryPath = Path.Combine(Path.GetDirectoryName(item.Path)!, ".filesearch-" + Guid.NewGuid().ToString("N"));
                     journal.Entries.Add(entry);
@@ -163,7 +239,7 @@ public sealed class ReplacementService : IReplacementService, IDisposable
                 }
                 entry.State = "Applied";
                 Save(journal, updateGroup: true);
-                outcomes.Add(new(item.Path, true, "Applied", item.NewPath, item.IsDirectory));
+                outcomes.Add(new(item.Path, true, "Applied", item.Preview?.NewPath, item.IsDirectory));
             }
             catch (Exception exception) when (IsItemFailure(exception))
             {
@@ -172,11 +248,11 @@ public sealed class ReplacementService : IReplacementService, IDisposable
                 {
                     try
                     {
-                        committed = plan.Request.Target == ReplacementTarget.Contents
+                        committed = request.Target == ReplacementTarget.Contents
                             ? Fingerprint(entry.OldPath, false) == entry.AfterHash
                             : Exists(entry.NewPath) && Identity(entry.NewPath) == entry.Identity &&
                               (entry.TemporaryPath is null || Directory.GetFileSystemEntries(Path.GetDirectoryName(entry.NewPath)!).Contains(entry.NewPath, StringComparer.Ordinal));
-                        var strandedRename = plan.Request.Target == ReplacementTarget.Names && entry.TemporaryPath is not null && Exists(entry.TemporaryPath);
+                        var strandedRename = request.Target == ReplacementTarget.Names && entry.TemporaryPath is not null && Exists(entry.TemporaryPath);
                         if (!committed && !strandedRename) { entry.State = "Failed"; entry.Error = exception.Message; CleanupTemporary(entry); }
                         Save(journal, updateGroup: true);
                     }
@@ -190,7 +266,7 @@ public sealed class ReplacementService : IReplacementService, IDisposable
                     catch (Exception recoveryException) when (IsItemFailure(recoveryException)) { }
                 }
                 outcomes.Add(new(item.Path, committed, committed ? "Applied; recovery journal requires reconciliation." : exception.Message,
-                    committed ? item.NewPath : null, item.IsDirectory));
+                    committed ? item.Preview?.NewPath : null, item.IsDirectory));
             }
         }
         if (journal.Entries.Count > 0 && journal.Entries.All(entry => entry.State == "Failed"))
@@ -343,10 +419,10 @@ public sealed class ReplacementService : IReplacementService, IDisposable
         finally { _gate.Release(); }
     }
 
-    private ContentReplacement ReplaceContent(string path, byte[] bytes, ReplacementRequest request, ReplacementMatcher matcher) =>
-        OfficeContentReplacer.Supports(path) ? OfficeContentReplacer.Replace(path, bytes, matcher, request.IncludeFormulas) :
-        TextContentReplacer.Supports(path, request) ? TextContentReplacer.Replace(bytes, matcher) :
-        throw new NotSupportedException("Content replacement is supported for text, DOCX, XLSX, and PPTX only.");
+    private static ContentReplacement ReplaceContent(string path, byte[] bytes, ReplacementRequest request, ReplacementMatcher matcher, bool previewOnly) =>
+        OfficeContentReplacer.Supports(path) ? OfficeContentReplacer.Replace(path, bytes, matcher, request.IncludeFormulas, previewOnly) :
+        TextContentReplacer.Supports(path, request) ? TextContentReplacer.Replace(bytes, matcher, previewOnly) :
+        throw new NotSupportedException(UnsupportedContent);
 
     private IEnumerable<(string Path, bool Directory)> Enumerate(ReplacementRequest request, CancellationToken token)
     {
@@ -391,7 +467,7 @@ public sealed class ReplacementService : IReplacementService, IDisposable
                     {
                         var info = new FileInfo(path);
                         var extension = Path.GetExtension(path);
-                        if (info.Length < options.MinFileSizeBytes || options.MaxFileSizeBytes > 0 && info.Length > options.MaxFileSizeBytes || !DateMatches(info.LastWriteTimeUtc, options)) continue;
+                        if (!MatchesFileMetadata(info, options)) continue;
                         if (options.IncludeExtensions.Count > 0 && !options.IncludeExtensions.Contains(extension) || options.ExcludeExtensions.Contains(extension)) continue;
                         if (options.IncludeDirectories.Count > 0 && !FileWalker.HasDirectorySegment(path, root, options.IncludeDirectories)) continue;
                         if (options.IncludeGlobs.Count > 0 && !options.IncludeGlobs.Any(glob => FileSystemName.MatchesSimpleExpression(glob, info.Name, true))) continue;
@@ -409,6 +485,11 @@ public sealed class ReplacementService : IReplacementService, IDisposable
         var parent = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         return full.Equals(parent, StringComparison.OrdinalIgnoreCase) || full.StartsWith(parent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
+
+    private static bool MatchesFileMetadata(FileInfo info, WalkerOptions options) =>
+        info.Length >= options.MinFileSizeBytes &&
+        (options.MaxFileSizeBytes <= 0 || info.Length <= options.MaxFileSizeBytes) &&
+        DateMatches(info.LastWriteTimeUtc, options);
 
     private static bool DateMatches(DateTime value, WalkerOptions options) =>
         (options.ModifiedAfterUtc is null || value >= options.ModifiedAfterUtc) && (options.ModifiedBeforeUtc is null || value <= options.ModifiedBeforeUtc);

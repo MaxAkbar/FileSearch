@@ -25,6 +25,16 @@ public static class HitHighlight
     private static readonly DependencyProperty HasInlineContentProperty = DependencyProperty.RegisterAttached(
         "HasInlineContent", typeof(bool), typeof(HitHighlight), new PropertyMetadata(false));
 
+    public static readonly DependencyProperty ActiveMatchProperty = DependencyProperty.RegisterAttached(
+        "ActiveMatch", typeof(bool), typeof(HitHighlight), new PropertyMetadata(false, OnHitChanged));
+    public static void SetActiveMatch(DependencyObject element, bool value) => element.SetValue(ActiveMatchProperty, value);
+    public static bool GetActiveMatch(DependencyObject element) => (bool)element.GetValue(ActiveMatchProperty);
+
+    public static readonly DependencyProperty PrefixLocationProperty = DependencyProperty.RegisterAttached(
+        "PrefixLocation", typeof(bool), typeof(HitHighlight), new PropertyMetadata(false, OnHitChanged));
+    public static void SetPrefixLocation(DependencyObject element, bool value) => element.SetValue(PrefixLocationProperty, value);
+    public static bool GetPrefixLocation(DependencyObject element) => (bool)element.GetValue(PrefixLocationProperty);
+
     public static readonly DependencyProperty HitProperty =
         DependencyProperty.RegisterAttached(
             "Hit",
@@ -85,13 +95,19 @@ public static class HitHighlight
         var spans = new List<MatchSpan>(hit?.Highlights ?? Array.Empty<MatchSpan>());
         if (filter.Length > 0) new TermQuery(filter).CollectHighlights(text, spans);
 
-        foreach (var run in BuildRuns(text, spans))
+        var location = hit is null ? string.Empty : SourceLocationFormatter.Format(hit.Anchor, hit.Locator);
+        bool prefix = GetPrefixLocation(textBlock);
+        if (prefix && hit is not null)
+        {
+            if (location.Length == 0 && hit.LineNumber > 0) location = $"Line {hit.LineNumber:N0}";
+            if (location.Length > 0) AddLocationRun(textBlock, location + " ");
+        }
+        foreach (var run in BuildRuns(text, spans, GetActiveMatch(textBlock)))
             textBlock.Inlines.Add(run);
 
-        var location = hit is null ? string.Empty : SourceLocationFormatter.Format(hit.Anchor, hit.Locator);
         System.Windows.Automation.AutomationProperties.SetName(textBlock, text + (string.IsNullOrWhiteSpace(location) ? "" : "  " + location));
-        if (!string.IsNullOrWhiteSpace(location))
-            AddLocationRun(textBlock, location);
+        if (!prefix && !string.IsNullOrWhiteSpace(location))
+            AddLocationRun(textBlock, "  " + location);
     }
 
     private static void AddLocationRun(TextBlock textBlock, string location)
@@ -99,14 +115,14 @@ public static class HitHighlight
         var anchorBrush =
             Application.Current?.TryFindResource("Atlas.Ink3Brush") as Brush
             ?? new SolidColorBrush(Color.FromRgb(0x88, 0x88, 0x88));
-        textBlock.Inlines.Add(new Run("  " + location)
+        textBlock.Inlines.Add(new Run(location)
         {
             Foreground = anchorBrush,
             FontSize = Math.Max(10, textBlock.FontSize - 1),
         });
     }
 
-    private static IEnumerable<Run> BuildRuns(string text, IReadOnlyList<MatchSpan> spans)
+    private static IEnumerable<Run> BuildRuns(string text, IReadOnlyList<MatchSpan> spans, bool current)
     {
         if (string.IsNullOrEmpty(text))
             yield break;
@@ -116,6 +132,12 @@ public static class HitHighlight
             ?? new SolidColorBrush(Color.FromArgb(0x8C, 0xFF, 0xCE, 0x54));
         var highlightInk =
             Application.Current?.TryFindResource("Atlas.HitInkBrush") as Brush;
+
+        if (current && !SystemParameters.HighContrast)
+        {
+            highlightBrush = new SolidColorBrush(Color.FromRgb(0xF8, 0xA2, 0x3E));
+            highlightInk = System.Windows.Media.Brushes.Black;
+        }
 
         var ordered = (spans ?? Array.Empty<MatchSpan>())
             .Where(s => s.Length > 0 && s.Start < text.Length)
