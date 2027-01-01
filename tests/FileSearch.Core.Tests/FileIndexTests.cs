@@ -1908,7 +1908,8 @@ public sealed class FileIndexTests : IDisposable
 
         var statuses = new List<string>();
         var request = new SearchRequest(new TermQuery("needle"), [_root], new WalkerOptions(), UseIndex: true,
-            RawQuery: "needle", Mode: QueryMode.PlainText, Status: statuses.Add) { IncludeFileMetadataMatches = false };
+            RawQuery: "needle", Mode: QueryMode.PlainText, Status: statuses.Add)
+        { IncludeFileMetadataMatches = false };
         var hits = new List<Hit>();
         await foreach (var hit in _index.SearchAsync(request, TestContext.Current.CancellationToken))
             hits.Add(hit);

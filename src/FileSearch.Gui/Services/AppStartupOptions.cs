@@ -86,7 +86,8 @@ internal sealed record AppStartupOptions(
         // A removed indexed folder must not silently redirect a launcher query
         // to the last-used folder or the application's working directory.
         return new AppStartupOptions(startInBackground || startInTray, startupFolder,
-            invalidSearchPath ? null : queryText, target, selectedPath) { StartInTray = startInTray };
+            invalidSearchPath ? null : queryText, target, selectedPath)
+        { StartInTray = startInTray };
     }
 
     private static bool IsBackgroundArgument(string value) =>

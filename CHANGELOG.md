@@ -2,6 +2,14 @@
 
 Work landed from `bbd4b73` (*Add background indexed search*, June 2026) to the current head, grouped by area.
 
+## FileSearch 1.12.0
+
+- **Redesigned desktop search.** Browse folders, recent and saved searches, favorites, workspaces, and indexed locations in a resizable sidebar. Drag the divider to see a longer folder path. Search options open over the results, and Settings groups related controls by category.
+- **Results and replacement.** Review grouped results beside the file preview. Replace reuses the current results and shows a before-and-after comparison for the selected item. **Apply checked** updates only the items you choose and warns you when results are incomplete.
+- **Quick Search stays open.** Choose any combination of file names, folder names, and contents where supported. Resize the results and preview panes, open files, and switch apps without losing your place. Use the hotkey to return to the current search and press Esc or click Close when finished.
+- **Windows startup and tray controls.** Under Settings → General, start FileSearch in the system tray at sign-in or hide the taskbar buttons for both search windows. These options are independent of background indexing.
+- **Saved searches.** After clearing or editing a query, you can select the same saved search again to reload it.
+
 ## FileSearch 1.11.7
 
 - **Search responsiveness.** FileSearch moves index startup and status checks off the UI thread and limits simultaneous file scans to keep the main window responsive during content searches.

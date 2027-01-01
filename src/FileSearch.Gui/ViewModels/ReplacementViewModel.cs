@@ -406,7 +406,8 @@ public sealed partial class ReplacementViewModel : ObservableObject, IDisposable
         new([_search.SearchPath], _search.BuildReplacementWalkerOptions(Target), FindText, ReplaceWith, Target,
             UseRegex, MatchCase, NameTarget, IncludeExtensions, IncludeFormulas, _settings.Current.IndexedLocations.Select(location => location.Root).ToArray(),
             _search.AdditionalPlainTextExtensions.Split([';', ',', ' '], StringSplitOptions.RemoveEmptyEntries).Select(extension => extension.StartsWith('.') ? extension : "." + extension).ToHashSet(StringComparer.OrdinalIgnoreCase),
-            SourcePaths: paths) { RecheckSourceMetadata = true };
+            SourcePaths: paths)
+        { RecheckSourceMetadata = true };
 
     private bool CanPreview() => CanEdit && MatchesSearch;
 
